@@ -1,0 +1,44 @@
+[package]
+name = "kkaebigg-overlay"
+version = "1.0.0"
+description = "깨비지지 오늘 할 일 오버레이"
+authors = ["kkaebigg"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "kkaebigg_overlay_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# 업데이트 경로를 로컬 http 서버로 돌려 시험할 때만 켠다. 정식 빌드에서는 끈다.
+updtest = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_Registry",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

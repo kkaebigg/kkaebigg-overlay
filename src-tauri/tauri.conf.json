@@ -1,0 +1,111 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "깨비지지 오버레이",
+  "mainBinaryName": "kkaebigg-overlay",
+  "version": "1.0.0",
+  "identifier": "com.kkaebigg.overlay",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "깨비지지 오버레이",
+        "width": 274,
+        "height": 812,
+        "minWidth": 220,
+        "minHeight": 320,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": true,
+        "maximizable": false,
+        "skipTaskbar": false,
+        "visible": false,
+        "shadow": false
+      },
+      {
+        "label": "shop",
+        "title": "상점 물품",
+        "url": "shop.html",
+        "width": 320,
+        "height": 600,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "shadow": false
+      },
+      {
+        "label": "box",
+        "title": "상자 내용물",
+        "url": "box.html",
+        "width": 300,
+        "height": 160,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "shadow": false
+      },
+      {
+        "label": "settings",
+        "title": "깨비지지 설정",
+        "url": "settings.html",
+        "width": 640,
+        "height": 420,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "skipTaskbar": true,
+        "visible": false,
+        "shadow": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https://kkaebigg.com; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "깨비지지",
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"]
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFFMjNEQTQ2Q0Y2MERBODUKUldTRjJtRFBSdG9qcmxsSlovR3gvQ08yUmNMWXhWRnRKVGhBemo4Z1MyMmtTTW9iQ1VaeUlDQlkK",
+      "endpoints": ["https://kkaebigg.com/static/overlay/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}
