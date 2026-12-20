@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>깨비지지 설정</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body class="setwin">
+    <div id="swrap">
+      <header id="shead" data-tauri-drag-region>
+        <span id="shead-title" data-tauri-drag-region>깨비지지 설정</span>
+        <button id="sbtn-close" type="button" title="닫기 (Esc)" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+
+      <div id="smain">
+        <nav id="stabs" role="tablist" aria-label="설정 탭">
+          <button class="stab on" type="button" role="tab" id="tabbtn-update" data-tab="update" aria-selected="true">
+            <span>업데이트</span><span class="tabnew" aria-hidden="true">NEW</span>
+          </button>
+          <button class="stab" type="button" role="tab" id="tabbtn-config" data-tab="config" aria-selected="false">
+            <span>설정</span>
+          </button>
+          <div id="snav-bottom">
+            <button id="sbtn-quit" type="button" class="danger">종료</button>
+            <p class="fan-note"><span>게임사와 관계없는</span> <span>팬 제작 프로그램</span></p>
+          </div>
+        </nav>
+
+        <section id="scontent">
+          <div class="tabpane" id="pane-update" role="tabpanel" aria-labelledby="tabbtn-update">
+            <div id="upd-top">
+              <div id="upd-cur">
+                <span class="upd-cur-label">현재 버전</span>
+                <span id="upd-cur-ver">깨비지지 v1</span>
+              </div>
+              <div id="upd-action">
+                <button id="upd-btn" type="button" disabled>확인 중…</button>
+                <span id="upd-pct" hidden></span>
+              </div>
+            </div>
+            <div id="upd-log" tabindex="0" aria-label="업데이트 내역"></div>
+            <p id="upd-last" class="note"></p>
+          </div>
+
+          <div class="tabpane" id="pane-config" role="tabpanel" aria-labelledby="tabbtn-config" hidden>
+            <div class="field">
+              <label for="opacity">배경 불투명도</label>
+              <input id="opacity" type="range" min="0.3" max="1" step="0.01" value="1" />
+            </div>
+            <div class="field">
+              <label>물품 창 위치</label>
+              <div class="sideopt" role="radiogroup" aria-label="물품 창 위치">
+                <label class="sidecard">
+                  <input type="radio" name="shop-side" value="left" />
+                  <svg class="sidefig" viewBox="0 0 96 60" aria-hidden="true">
+                    <rect class="sf-screen" x="1.5" y="1.5" width="93" height="57" rx="6" />
+                    <rect class="sf-shop" x="11" y="12" width="26" height="36" rx="3" />
+                    <rect class="sf-over" x="44" y="12" width="20" height="36" rx="3" />
+                  </svg>
+                  <span class="sidecard-cap">왼쪽</span>
+                </label>
+                <label class="sidecard">
+                  <input type="radio" name="shop-side" value="right" />
+                  <svg class="sidefig" viewBox="0 0 96 60" aria-hidden="true">
+                    <rect class="sf-screen" x="1.5" y="1.5" width="93" height="57" rx="6" />
+                    <rect class="sf-over" x="32" y="12" width="20" height="36" rx="3" />
+                    <rect class="sf-shop" x="59" y="12" width="26" height="36" rx="3" />
+                  </svg>
+                  <span class="sidecard-cap">오른쪽</span>
+                </label>
+              </div>
+              <p class="note">할 일 목록의 상점 줄을 클릭하면 오버레이 옆 이 자리에 물품 창이 열립니다.</p>
+            </div>
+            <label class="check"><input id="always-top" type="checkbox" /> 항상 위</label>
+            <label class="check"><input id="no-activate" type="checkbox" /> 클릭해도 포커스 안 뺏기</label>
+            <p id="no-activate-note" class="note">켜면 오버레이·물품 창을 눌러도 게임 포커스가 유지됩니다. 이 설정 창은 글자 입력을 위해 늘 정상적으로 포커스를 받으므로, 단축키도 여기서 바로 바꿀 수 있습니다.</p>
+            <label class="check"><input id="autostart" type="checkbox" /> 윈도우 시작 시 실행</label>
+            <div class="field">
+              <label for="hotkey">숨기기/보이기 단축키</label>
+              <div class="row">
+                <input id="hotkey" type="text" spellcheck="false" />
+                <button id="btn-hotkey" type="button">적용</button>
+              </div>
+              <p id="hotkey-msg" class="note" hidden></p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <script src="settings.js"></script>
+  </body>
+</html>

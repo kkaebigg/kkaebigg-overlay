@@ -1,0 +1,132 @@
+body.boxwin {
+  overflow: hidden;
+}
+
+#bshell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: rgba(var(--shell-rgb), var(--bg-alpha));
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+#bhead {
+  flex: none;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 4px 11px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+}
+#bname {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#bnote {
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+#bbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+#bgrid {
+  padding: 6px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.bx-it {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 7px;
+}
+.bx-it:hover {
+  background: var(--surface-2);
+}
+.bx-ic {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.bx-ic img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+}
+.bx-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bx-line {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.bx-n {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bx-it.g-Legendary .bx-n {
+  color: #f0b84a;
+}
+.bx-it.g-Heroic .bx-n {
+  color: #c58cf0;
+}
+.bx-it.g-Rare .bx-n {
+  color: #6fb6ff;
+}
+.bx-q {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.bx-p {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+#bbody::-webkit-scrollbar {
+  width: 8px;
+}
+#bbody::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
