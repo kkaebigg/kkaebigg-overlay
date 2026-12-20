@@ -1,0 +1,18 @@
+# 빌드 산출물 (저장소 밖 CARGO_TARGET_DIR 로 뺀다)
+/target
+/src-tauri/target
+
+# Tauri 가 빌드 때 재생성하는 스키마
+/src-tauri/gen/schemas
+
+# Node (번들러 없는 정적 프런트라 보통 비어 있음)
+node_modules
+
+# 로컬 설정/캐시
+*.log
+.DS_Store
+Thumbs.db
+
+# 서명 키는 저장소에 넣지 않는다
+*.key
+*.pem
