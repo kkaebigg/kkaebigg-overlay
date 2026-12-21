@@ -9,9 +9,10 @@ const MIN_H: i32 = 320;
 const DEFAULT_W: i32 = 300;
 const HEIGHT_MARGIN: i32 = 48;
 
-/// 새 설치 기본 크기(논리 px). 높이 812 = 매일 탭 13줄(마지막 「흑전 상점」)이 스크롤 없이 보이는 값.
-pub const DEFAULT_MAIN_W: i32 = 274;
-pub const DEFAULT_MAIN_H: i32 = 812;
+/// 새 설치 기본 펼친 창 크기(논리 px). 사용자 초기 세팅값 261x418.
+/// 작업영역보다 높으면 `default_main_height_phys` 가 영역 안으로 줄인다.
+pub const DEFAULT_MAIN_W: i32 = 261;
+pub const DEFAULT_MAIN_H: i32 = 418;
 
 /// 기본 높이를 물리 px 로. 작업영역을 넘으면 그 안으로 줄여 화면 밖으로 안 나가게 한다.
 pub fn default_main_height_phys(work_area_h_phys: i32, scale: f64) -> i32 {
@@ -93,7 +94,7 @@ fn overlap_area(a: &Rect, b: &Rect) -> i64 {
     overlap_w(a, b) as i64 * overlap_h(a, b) as i64
 }
 
-fn host_area(main: &Rect, areas: &[Rect], primary: usize) -> Rect {
+pub fn host_area(main: &Rect, areas: &[Rect], primary: usize) -> Rect {
     let best = areas
         .iter()
         .copied()
@@ -188,6 +189,101 @@ pub fn tile_rect(work: Rect, scale: f64, size: f64, margin: f64) -> Rect {
     let s = (size * scale).round() as i32;
     let m = (margin * scale).round() as i32;
     Rect::new(work.right() - s - m, work.bottom() - s - m, s, s)
+}
+
+/// 아이콘이 게임 창 밖으로 안 나가게 상대 위치(게임 좌상단 기준)를 창 안으로 clamp.
+pub fn clamp_rel(game_w: i32, game_h: i32, tile_w: i32, tile_h: i32, rel_x: i32, rel_y: i32) -> (i32, i32) {
+    ((rel_x).clamp(0, (game_w - tile_w).max(0)), (rel_y).clamp(0, (game_h - tile_h).max(0)))
+}
+
+/// 접힌 아이콘(작은 창)을 화면 안으로만 당긴다. 크기는 그대로 두고(리셋 없음) 위치만 clamp.
+/// 이미 충분히 보이면 그대로 둔다.
+pub fn clamp_tile_to_monitors(tile: Rect, monitors: &[Rect], primary: usize) -> Rect {
+    if monitors.is_empty() || is_visible_enough(&tile, monitors) {
+        return tile;
+    }
+    let m = monitors.get(primary).unwrap_or(&monitors[0]);
+    let w = tile.w.min(m.w);
+    let h = tile.h.min(m.h);
+    let x = clamp(tile.x, m.x, m.x + m.w - w);
+    let y = clamp(tile.y, m.y, m.y + m.h - h);
+    Rect::new(x, y, w, h)
+}
+
+/// 저장값이 없을 때 기본 위치: 게임 창 왼쪽 끝에서 margin 만큼 안쪽, 세로 가운데.
+pub fn default_rel_left_center(game_w: i32, game_h: i32, tile_w: i32, tile_h: i32, margin: i32) -> (i32, i32) {
+    clamp_rel(game_w, game_h, tile_w, tile_h, margin, (game_h - tile_h) / 2)
+}
+
+/// 접힌 아이콘을 영역의 왼쪽(안쪽 margin)·세로 가운데에 놓는다(절대 위치, 게임 밖 방식 초기화용).
+pub fn tile_left_center(area: Rect, size: i32, margin: i32) -> Rect {
+    let size = size.max(1);
+    let x = area.x + margin;
+    let y = area.y + ((area.h - size) / 2).max(0);
+    Rect::new(x, y, size, size)
+}
+
+/// 게임 rect + 상대 위치 → 아이콘의 절대 위치(물리 px, 창 안으로 clamp).
+pub fn tile_follow(game: Rect, tile_w: i32, tile_h: i32, rel_x: i32, rel_y: i32) -> Rect {
+    let (rx, ry) = clamp_rel(game.w, game.h, tile_w, tile_h, rel_x, rel_y);
+    Rect::new(game.x + rx, game.y + ry, tile_w, tile_h)
+}
+
+/// 두 사각형이 실제로 겹치는지(가로·세로 모두 겹침 > 0).
+pub fn rects_overlap(a: &Rect, b: &Rect) -> bool {
+    overlap_w(a, b) > 0 && overlap_h(a, b) > 0
+}
+
+/// 게임이 떠 있을 때(Visible) 오버레이를 보일지 결정한다.
+/// - 포그라운드가 게임이거나 우리 자신이면 보인다.
+/// - 다른 창이 앞이면, 그 창이 게임 클라이언트 영역과 겹칠 때만 숨긴다
+///   (다른 모니터나 게임과 안 겹치는 창을 클릭하면 계속 보인다).
+/// - fg_rect 가 None(최소화·숨김·작업표시줄/바탕화면 등 제외 대상)이면 숨기지 않는다.
+///
+/// 게임을 못 찾거나 최소화면 이 함수를 쓰지 않는다(호출자에서 처리).
+pub fn visible_over_game(
+    fg_pid: Option<u32>,
+    fg_rect: Option<Rect>,
+    game: Rect,
+    game_pid: u32,
+    self_pid: u32,
+) -> bool {
+    if matches!(fg_pid, Some(p) if p == game_pid || p == self_pid) {
+        return true;
+    }
+    match fg_rect {
+        Some(r) => !rects_overlap(&r, &game),
+        None => true,
+    }
+}
+
+/// 트레이에서 막 복귀한 직후(force)에는 포그라운드와 상관없이 보이게 하고,
+/// 게임이 한 번 맨 앞으로 오면(자연 표시) 유예를 풀어 이후엔 일반 규칙을 따른다.
+/// `natural` = `visible_over_game(...)`. 반환: (표시할지, 새 force 값).
+pub fn visible_with_force(natural: bool, force: bool) -> (bool, bool) {
+    (natural || force, force && !natural)
+}
+
+/// 펼친 창을 아이콘 자리에서 오른쪽 아래로 펼친다: 좌상단을 아이콘 좌상단에 맞추고,
+/// 영역(게임 클라이언트 또는 작업영역) 밖으로 넘칠 때만 넘친 만큼만 안으로 민다.
+pub fn expand_bounds(icon: Rect, w: i32, h: i32, area: Rect) -> Rect {
+    let w = w.max(1);
+    let h = h.max(1);
+    let mut x = icon.x;
+    let mut y = icon.y;
+    if x + w > area.x + area.w {
+        x = area.x + area.w - w;
+    }
+    if x < area.x {
+        x = area.x;
+    }
+    if y + h > area.y + area.h {
+        y = area.y + area.h - h;
+    }
+    if y < area.y {
+        y = area.y;
+    }
+    Rect::new(x, y, w, h)
 }
 
 #[cfg(test)]
@@ -455,15 +551,150 @@ mod tests {
     }
 
     #[test]
-    fn default_height_fits_1080p_at_100_125() {
-        assert_eq!(default_main_height_phys(1040, 1.0), 812);
-        assert_eq!(default_main_height_phys(1040, 1.25), (812.0 * 1.25f64).round() as i32);
+    fn default_height_fits_work_area_at_100_125() {
+        assert_eq!(default_main_height_phys(1040, 1.0), DEFAULT_MAIN_H);
+        assert_eq!(
+            default_main_height_phys(1040, 1.25),
+            (DEFAULT_MAIN_H as f64 * 1.25f64).round() as i32
+        );
         assert!(default_main_height_phys(1040, 1.25) <= 1040);
     }
 
     #[test]
-    fn default_height_clamps_when_too_tall() {
-        assert_eq!(default_main_height_phys(1040, 1.5), 1040);
-        assert_eq!(default_main_height_phys(728, 1.0), 728);
+    fn default_height_clamps_when_work_area_shorter() {
+        // 작업영역이 기본 높이보다 낮으면 그 안으로 줄인다.
+        assert_eq!(default_main_height_phys(300, 1.0), 300);
+        // 영역이 넉넉하면 기본 높이 그대로(418 < 1040).
+        assert_eq!(default_main_height_phys(1040, 1.0), DEFAULT_MAIN_H);
+    }
+
+    #[test]
+    fn rel_is_clamped_inside_game() {
+        assert_eq!(clamp_rel(800, 600, 64, 64, 100, 100), (100, 100));
+        assert_eq!(clamp_rel(800, 600, 64, 64, -20, -20), (0, 0));
+        assert_eq!(clamp_rel(800, 600, 64, 64, 9000, 9000), (736, 536));
+    }
+
+    #[test]
+    fn rel_clamps_to_zero_when_tile_bigger_than_game() {
+        assert_eq!(clamp_rel(40, 40, 64, 64, 10, 10), (0, 0));
+    }
+
+    #[test]
+    fn follow_adds_offset_and_clamps_on_shrink() {
+        let big = Rect::new(100, 200, 800, 600);
+        assert_eq!(tile_follow(big, 64, 64, 300, 300), Rect::new(400, 500, 64, 64));
+        // 창이 줄어 상대 위치가 밖이면 안쪽으로 당긴다(절대 위치만 clamp, rel 은 보존).
+        let small = Rect::new(100, 200, 200, 150);
+        assert_eq!(tile_follow(small, 64, 64, 300, 300), Rect::new(236, 286, 64, 64));
+    }
+
+    #[test]
+    fn tile_onscreen_kept_when_visible() {
+        let t = Rect::new(100, 100, 64, 64);
+        assert_eq!(clamp_tile_to_monitors(t, &fhd(), 0), t);
+    }
+
+    #[test]
+    fn tile_offscreen_pulled_in_without_resize() {
+        let t = Rect::new(5000, 5000, 64, 64);
+        let got = clamp_tile_to_monitors(t, &fhd(), 0);
+        assert_eq!(got.w, 64);
+        assert_eq!(got.h, 64);
+        assert_eq!(got.x + got.w, 1920);
+        assert_eq!(got.y + got.h, 1040);
+    }
+
+    #[test]
+    fn default_rel_left_center_sits_left_and_mid() {
+        // 800x600 게임, 64 아이콘, margin 16 → 왼쪽 16, 세로 가운데 (600-64)/2=268
+        assert_eq!(default_rel_left_center(800, 600, 64, 64, 16), (16, 268));
+        // 작은 창이면 0 으로 눌러붙는다.
+        assert_eq!(default_rel_left_center(60, 60, 64, 64, 16), (0, 0));
+    }
+
+    #[test]
+    fn tile_left_center_in_area() {
+        let a = Rect::new(100, 200, 800, 600);
+        assert_eq!(tile_left_center(a, 64, 16), Rect::new(116, 200 + (600 - 64) / 2, 64, 64));
+    }
+
+    #[test]
+    fn force_show_keeps_visible_until_game_front() {
+        // 복귀 직후 포그라운드가 게임이 아니어도(natural=false) 보이고 force 유지.
+        assert_eq!(visible_with_force(false, true), (true, true));
+        // 게임이 맨 앞으로 오면 보이고 force 해제.
+        assert_eq!(visible_with_force(true, true), (true, false));
+        // force 없으면 일반 규칙: natural 그대로.
+        assert_eq!(visible_with_force(true, false), (true, false));
+        assert_eq!(visible_with_force(false, false), (false, false));
+    }
+
+    #[test]
+    fn rects_overlap_basic() {
+        let g = Rect::new(100, 100, 400, 300);
+        assert!(rects_overlap(&Rect::new(200, 200, 100, 100), &g));
+        // 가장자리만 닿으면(겹침 0) 안 겹친 것으로 본다.
+        assert!(!rects_overlap(&Rect::new(500, 100, 100, 100), &g));
+        // 완전히 떨어진 창(다른 모니터 등).
+        assert!(!rects_overlap(&Rect::new(2000, 100, 300, 300), &g));
+    }
+
+    #[test]
+    fn visible_over_game_rule() {
+        let game = Rect::new(255, 284, 1292, 727);
+        // 게임/우리 자신이 앞이면 항상 보인다(겹쳐도).
+        assert!(visible_over_game(Some(10), Some(game), game, 10, 20));
+        assert!(visible_over_game(Some(20), Some(game), game, 10, 20));
+        // 다른 창이 앞이고 게임과 겹치면 숨긴다.
+        let over = Rect::new(400, 400, 500, 300);
+        assert!(!visible_over_game(Some(99), Some(over), game, 10, 20));
+        // 다른 창이지만 게임과 안 겹치면(다른 모니터 등) 계속 보인다.
+        let away = Rect::new(2000, 100, 400, 300);
+        assert!(visible_over_game(Some(99), Some(away), game, 10, 20));
+        // 작업표시줄/바탕화면/최소화 등 제외 대상(rect=None)이면 숨기지 않는다.
+        assert!(visible_over_game(Some(99), None, game, 10, 20));
+        assert!(visible_over_game(None, None, game, 10, 20));
+    }
+
+    #[test]
+    fn expand_aligns_top_left_to_icon_when_room() {
+        let area = Rect::new(0, 0, 1920, 1040);
+        // 아이콘 좌상단에 맞추고(넘치지 않으면 그대로).
+        let icon = Rect::new(400, 120, 274, 64);
+        assert_eq!(expand_bounds(icon, 274, 812, area), Rect::new(400, 120, 274, 812));
+    }
+
+    #[test]
+    fn expand_pushes_up_when_bottom_overflows() {
+        let area = Rect::new(0, 0, 1920, 1040);
+        // 아래로 펼치면 넘칠 때만, 넘친 만큼만 위로 민다.
+        let icon = Rect::new(400, 300, 64, 64);
+        assert_eq!(expand_bounds(icon, 274, 812, area), Rect::new(400, 1040 - 812, 274, 812));
+    }
+
+    #[test]
+    fn expand_pushes_in_only_overflow() {
+        let area = Rect::new(0, 0, 1920, 1040);
+        // 아이콘이 오른쪽 아래 구석: 넘친 만큼만 왼쪽 위로 민다.
+        let icon = Rect::new(1840, 960, 64, 64);
+        assert_eq!(expand_bounds(icon, 274, 812, area), Rect::new(1920 - 274, 1040 - 812, 274, 812));
+    }
+
+    #[test]
+    fn expand_within_game_area_offset() {
+        // 게임 클라이언트 영역이 화면 일부일 때도 그 영역 기준으로 민다.
+        let area = Rect::new(500, 200, 800, 600);
+        let icon = Rect::new(1200, 700, 64, 64);
+        let got = expand_bounds(icon, 300, 400, area);
+        assert_eq!(got, Rect::new(500 + 800 - 300, 200 + 600 - 400, 300, 400));
+    }
+
+    #[test]
+    fn expand_clamps_to_origin_when_bigger_than_area() {
+        let area = Rect::new(100, 100, 200, 150);
+        let icon = Rect::new(260, 230, 64, 64);
+        // 창이 영역보다 크면 좌상단을 영역 원점에 맞춘다.
+        assert_eq!(expand_bounds(icon, 400, 300, area), Rect::new(100, 100, 400, 300));
     }
 }

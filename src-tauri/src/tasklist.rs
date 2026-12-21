@@ -173,6 +173,14 @@ mod tests {
     }
 
     #[test]
+    fn served_list_is_valid() {
+        if let Ok(path) = std::env::var("KK_SERVED_LIST") {
+            let raw = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(parse_and_validate(&raw).unwrap(), default_list());
+        }
+    }
+
+    #[test]
     fn bundled_default_is_valid() {
         let list = default_list();
         assert_eq!(list.version, 2);

@@ -1,5 +1,7 @@
 
 mod config;
+mod follow;
+mod gametrack;
 mod geometry;
 mod schedule;
 mod shops;
@@ -22,7 +24,7 @@ use tauri_plugin_updater::UpdaterExt;
 use config::Settings;
 use geometry::{Rect, Side};
 use shops::Shops;
-use tasklist::{ReplaceOutcome, TaskList};
+use tasklist::TaskList;
 use updater::UpdateStatus;
 
 const REMOTE_URL: &str = "https://kkaebigg.com/static/homework.json";
@@ -50,8 +52,12 @@ const BOX_H_DEFAULT_LOGICAL: f64 = 160.0;
 const BOX_GRACE_MS: u64 = 250;
 const SAVE_INTERVAL_MS: u64 = 800;
 const MIN_SIZE: (f64, f64) = (220.0, 320.0);
-const TILE_SIZE: f64 = 64.0;
 const TILE_MARGIN: f64 = 16.0;
+// 위치 따라가기는 이벤트 훅(SetWinEventHook)이 즉시 처리하므로, 폴링은
+// 포그라운드·최소화·게임 찾기(표시/숨김)용으로만 느리게 돈다.
+const GAME_POLL_MS: u64 = 100;
+const GAME_TILE_MARGIN: i32 = 16;
+const DEFAULT_GAME_PROC: &str = "dokkaebi.exe";
 
 struct AppState {
     settings: Mutex<Settings>,
@@ -64,10 +70,17 @@ struct AppState {
     version: String,
     bounds_dirty: AtomicBool,
     collapsed: AtomicBool,
+    // 트레이로 숨긴 상태. 켜져 있으면 따라가기 루프가 창을 다시 띄우지 않는다.
+    hidden: AtomicBool,
+    // 트레이/단축키로 막 복귀한 직후. 게임이 맨 앞으로 올 때까지 포그라운드 규칙과 무관하게 보인다.
+    force_show: AtomicBool,
     update_status: Mutex<UpdateStatus>,
     changelog: Mutex<updater::Changelog>,
     updating: AtomicBool,
     last_check_ms: AtomicU64,
+    game_proc: String,
+    game_rect: Mutex<Option<Rect>>,
+    tile_prog_pos: Mutex<Option<Rect>>,
 }
 
 struct ShopView {
@@ -110,6 +123,8 @@ struct StatePayload {
     no_activate: bool,
     hotkey: String,
     shop_side: String,
+    tile_size: f64,
+    overlay_mode: String,
     version: String,
     version_label: String,
     update_available: bool,
@@ -160,6 +175,8 @@ fn snapshot(state: &AppState) -> StatePayload {
         no_activate: settings.no_activate,
         hotkey: settings.hotkey.clone(),
         shop_side: settings.shop_side.clone(),
+        tile_size: settings.tile_size,
+        overlay_mode: config::resolve_overlay_mode(&settings.overlay_mode),
         version: state.version.clone(),
         version_label: version::version_label(&state.version),
         update_available: updater::update_available(&state.update_status.lock().unwrap()),
@@ -181,13 +198,54 @@ fn collapse_window(app: &AppHandle) {
     if state.collapsed.swap(true, Ordering::SeqCst) {
         return;
     }
+    state.settings.lock().unwrap().collapsed = true;
     let _ = app.emit("collapsed", true);
+    let scale = m.scale_factor();
+    let tile_size = state.settings.lock().unwrap().tile_size;
     let a = m.work_area();
     let work = Rect::new(a.position.x, a.position.y, a.size.width as i32, a.size.height as i32);
     let _ = w.set_resizable(false);
     let _ = w.set_min_size(None::<LogicalSize<f64>>);
-    apply_bounds(&w, geometry::tile_rect(work, m.scale_factor(), TILE_SIZE, TILE_MARGIN));
-    persist(&state);
+    if is_inside_mode(&state) {
+        // 크기만 아이콘 크기로 줄인다. 위치는 아래 따라가기(game_tile 기본=왼쪽 가운데)가 정하고,
+        // set_tile_pos 로 옮기므로 Moved 핸들러가 이를 사용자 드래그로 오인해 game_tile 을
+        // 덮어쓰지 않는다. (예전엔 여기서 우측 하단 tile_rect 로 먼저 옮겨 game_tile 이 오염됐다.)
+        let s = (tile_size * scale).round() as i32;
+        let _ = w.set_size(PhysicalSize { width: s.max(1) as u32, height: s.max(1) as u32 });
+        persist(&state);
+        // 게임이 켜져 있으면 접자마자 게임 창에 붙여 깜빡임을 줄인다.
+        #[cfg(windows)]
+        {
+            let mut cache: isize = 0;
+            let gs = gametrack::query(&state.game_proc, &mut cache);
+            apply_game_follow(app, gs);
+            // 게임을 못 찾았으면 아이콘이 화면 밖일 수 있으니 안쪽으로만 당긴다(game_tile 은 건드리지 않음).
+            if state.game_rect.lock().unwrap().is_none() {
+                if let Ok(pos) = w.outer_position() {
+                    let (monitors, primary) = collect_monitors(&w);
+                    let placed = geometry::clamp_tile_to_monitors(
+                        Rect::new(pos.x, pos.y, s, s),
+                        &monitors,
+                        primary,
+                    );
+                    set_tile_pos(app, &w, placed);
+                }
+            }
+        }
+    } else {
+        // 게임 밖(기존 v1): 저장된 자유 위치(없으면 우측 하단), 현재 아이콘 크기로.
+        let s = (tile_size * scale).round() as i32;
+        let saved = state.settings.lock().unwrap().tile_pos;
+        let base = match saved {
+            Some(p) => Rect::new(p.x, p.y, s, s),
+            None => geometry::tile_rect(work, scale, tile_size, TILE_MARGIN),
+        };
+        let (monitors, primary) = collect_monitors(&w);
+        let placed = geometry::clamp_tile_to_monitors(base, &monitors, primary);
+        apply_bounds(&w, placed);
+        state.settings.lock().unwrap().tile_pos = Some(placed);
+        persist(&state);
+    }
 }
 
 fn expand_window(app: &AppHandle) {
@@ -199,13 +257,45 @@ fn expand_window(app: &AppHandle) {
     let saved = state.settings.lock().unwrap().bounds;
     if let Some(saved) = saved {
         let (monitors, primary) = collect_monitors(&w);
-        let bounds = geometry::correct_bounds(saved, &monitors, primary);
+        let bounds = if is_inside_mode(&state) {
+            // 게임 안: 아이콘이 있던 자리에서 오른쪽 아래로 펼친다(좌상단 = 아이콘 좌상단).
+            let icon = match (w.outer_position(), w.outer_size()) {
+                (Ok(p), Ok(sz)) => Rect::new(p.x, p.y, sz.width as i32, sz.height as i32),
+                _ => saved,
+            };
+            let area = state.game_rect.lock().unwrap().unwrap_or_else(|| {
+                let (areas, aprimary) = collect_work_areas(&w);
+                if areas.is_empty() {
+                    Rect::new(0, 0, 1920, 1040)
+                } else {
+                    geometry::host_area(&icon, &areas, aprimary)
+                }
+            });
+            let placed = geometry::expand_bounds(icon, saved.w, saved.h, area);
+            geometry::correct_bounds(placed, &monitors, primary)
+        } else {
+            // 게임 밖(기존 v1): 저장된 펼침 위치를 화면 안으로 보정.
+            geometry::correct_bounds(saved, &monitors, primary)
+        };
+        // 펼치기 전에 collapsed 를 내려, apply_bounds 의 Moved 가 접힌-아이콘 저장 경로로 잘못 가지 않게 한다.
+        state.collapsed.store(false, Ordering::SeqCst);
         apply_bounds(&w, bounds);
         state.settings.lock().unwrap().bounds = Some(bounds);
+    } else {
+        state.collapsed.store(false, Ordering::SeqCst);
     }
     let _ = w.set_min_size(Some(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1)));
     let _ = w.set_resizable(true);
     state.collapsed.store(false, Ordering::SeqCst);
+    state.force_show.store(false, Ordering::SeqCst);
+    // 펼친 창은 따라가지 않는다: 이벤트 훅의 위치 이동을 즉시 끈다.
+    #[cfg(windows)]
+    follow::follow().set_enabled(false);
+    {
+        let mut s = state.settings.lock().unwrap();
+        s.collapsed = false;
+    }
+    state.bounds_dirty.store(true, Ordering::SeqCst);
     let _ = app.emit("collapsed", false);
 }
 
@@ -214,16 +304,361 @@ fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
-fn show_window(app: &AppHandle) {
-    expand_window(app);
-    if let Some(w) = app.get_webview_window(MAIN) {
+#[cfg(windows)]
+fn tile_size_phys(app: &AppHandle) -> Option<(i32, i32)> {
+    let w = app.get_webview_window(MAIN)?;
+    let s = w.outer_size().ok()?;
+    Some((s.width as i32, s.height as i32))
+}
+
+/// 저장된 상대 위치(game_tile)를 돌려준다. 없으면 기본값(왼쪽 가운데)을 만들어 저장하고 돌려준다.
+#[cfg(windows)]
+fn resolve_game_rel(app: &AppHandle, game: Rect, tw: i32, th: i32) -> (i32, i32) {
+    let state = app.state::<AppState>();
+    let mut settings = state.settings.lock().unwrap();
+    match settings.game_tile {
+        Some(t) => (t.rel_x, t.rel_y),
+        None => {
+            let (dx, dy) =
+                geometry::default_rel_left_center(game.w, game.h, tw, th, GAME_TILE_MARGIN);
+            settings.game_tile = Some(config::GameTile { rel_x: dx, rel_y: dy });
+            state.bounds_dirty.store(true, Ordering::SeqCst);
+            (dx, dy)
+        }
+    }
+}
+
+/// 게임 rect + 아이콘 크기 기준으로 가야 할 절대 위치. 저장된 상대 위치가 없으면 기본값을 만들어 저장한다.
+#[cfg(windows)]
+fn game_tile_target_sized(app: &AppHandle, game: Rect, tw: i32, th: i32) -> Rect {
+    let (rx, ry) = resolve_game_rel(app, game, tw, th);
+    geometry::tile_follow(game, tw, th, rx, ry)
+}
+
+/// 게임 rect 기준으로 아이콘이 가야 할 절대 위치(현재 창 크기 사용).
+#[cfg(windows)]
+fn game_tile_target(app: &AppHandle, game: Rect) -> Option<Rect> {
+    let (tw, th) = tile_size_phys(app)?;
+    Some(game_tile_target_sized(app, game, tw, th))
+}
+
+#[cfg(windows)]
+fn set_tile_pos(app: &AppHandle, w: &tauri::WebviewWindow, target: Rect) {
+    let same = w
+        .outer_position()
+        .map(|p| p.x == target.x && p.y == target.y)
+        .unwrap_or(false);
+    if same {
+        return;
+    }
+    *app.state::<AppState>().tile_prog_pos.lock().unwrap() = Some(target);
+    let _ = w.set_position(PhysicalPosition { x: target.x, y: target.y });
+}
+
+/// 접힌 아이콘 크기를 즉시 반영한다(설정값 기준). 숨긴 동안엔 크기만, 아니면 위치도 맞춘다.
+#[cfg(windows)]
+fn apply_tile_size(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !state.collapsed.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(w) = app.get_webview_window(MAIN) else { return };
+    let Ok(Some(m)) = w.current_monitor().or_else(|_| w.primary_monitor()) else { return };
+    let scale = m.scale_factor();
+    let s = (state.settings.lock().unwrap().tile_size * scale).round() as i32;
+    let _ = w.set_size(PhysicalSize { width: s.max(1) as u32, height: s.max(1) as u32 });
+    if state.hidden.load(Ordering::SeqCst) {
+        return;
+    }
+    if is_inside_mode(&state) {
+        if let Some(game) = *state.game_rect.lock().unwrap() {
+            let target = game_tile_target_sized(app, game, s, s);
+            set_tile_pos(app, &w, target);
+            return;
+        }
+    }
+    // 게임 밖, 또는 게임 안이지만 게임 미발견: 현재 위치 유지하며 화면 안으로 clamp.
+    if let Ok(pos) = w.outer_position() {
+        let (monitors, primary) = collect_monitors(&w);
+        let placed =
+            geometry::clamp_tile_to_monitors(Rect::new(pos.x, pos.y, s, s), &monitors, primary);
+        set_tile_pos(app, &w, placed);
+        if !is_inside_mode(&state) {
+            state.settings.lock().unwrap().tile_pos = Some(placed);
+            state.bounds_dirty.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_tile_size(_app: &AppHandle) {}
+
+/// 방식 전환 시 접힌 아이콘을 새 방식대로 다시 배치한다.
+#[cfg(windows)]
+fn reposition_collapsed_for_mode(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !state.collapsed.load(Ordering::SeqCst) || state.hidden.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(w) = app.get_webview_window(MAIN) else { return };
+    if is_inside_mode(&state) {
+        let mut cache: isize = 0;
+        let gs = gametrack::query(&state.game_proc, &mut cache);
+        apply_game_follow(app, gs);
+        return;
+    }
+    // 게임 밖: 저장된 자유 위치(없으면 현재 위치)로, 화면 안으로 clamp.
+    let Ok(Some(m)) = w.current_monitor().or_else(|_| w.primary_monitor()) else { return };
+    let scale = m.scale_factor();
+    let s = (state.settings.lock().unwrap().tile_size * scale).round() as i32;
+    let saved = state.settings.lock().unwrap().tile_pos;
+    let base = match saved.or_else(|| {
+        w.outer_position().ok().map(|p| Rect::new(p.x, p.y, s, s))
+    }) {
+        Some(p) => Rect::new(p.x, p.y, s, s),
+        None => return,
+    };
+    let (monitors, primary) = collect_monitors(&w);
+    let placed = geometry::clamp_tile_to_monitors(base, &monitors, primary);
+    let _ = w.set_size(PhysicalSize { width: s.max(1) as u32, height: s.max(1) as u32 });
+    set_tile_pos(app, &w, placed);
+    state.settings.lock().unwrap().tile_pos = Some(placed);
+    state.bounds_dirty.store(true, Ordering::SeqCst);
+    if !w.is_visible().unwrap_or(true) {
         let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+    }
+}
+
+#[cfg(not(windows))]
+fn reposition_collapsed_for_mode(_app: &AppHandle) {}
+
+/// 게임 창에 맞춰 메인 창(접힌 아이콘·펼친 창 공통)의 숨김·표시를 갱신한다.
+/// 접힌 상태에서는 아이콘 위치도 게임 창을 따라 옮긴다(펼친 창은 위치를 건드리지 않음).
+/// 표시 규칙: 게임/우리 창이 앞이거나, 다른 창이 앞이라도 그 창이 게임 클라이언트 영역과
+/// 겹치지 않으면 보인다. 겹치면 숨긴다. 게임 최소화면 숨김. 트레이로 숨긴 동안(hidden)엔
+/// 창을 건드리지 않고, 복귀 직후(force_show)엔 게임이 한 번 맨 앞으로 올 때까지 계속 보인다.
+#[cfg(windows)]
+fn apply_game_follow(app: &AppHandle, gs: gametrack::GameState) {
+    let state = app.state::<AppState>();
+    if state.hidden.load(Ordering::SeqCst) {
+        return;
+    }
+    let collapsed = state.collapsed.load(Ordering::SeqCst);
+    let Some(w) = app.get_webview_window(MAIN) else { return };
+    match gs {
+        gametrack::GameState::Visible { rect: game, pid } => {
+            *state.game_rect.lock().unwrap() = Some(game);
+            let fg = gametrack::foreground_info();
+            let natural =
+                geometry::visible_over_game(fg.pid, fg.rect, game, pid, std::process::id());
+            let (show, new_force) =
+                geometry::visible_with_force(natural, state.force_show.load(Ordering::SeqCst));
+            state.force_show.store(new_force, Ordering::SeqCst);
+            if show {
+                if !w.is_visible().unwrap_or(true) {
+                    let _ = w.show();
+                }
+                // 위치 따라가기는 접힌 아이콘만. 펼친 창은 펼친 자리를 그대로 둔다.
+                // 이동은 Win32 SetWindowPos(follow) 로 바로 — Tauri set_position 지연을 피한다.
+                // 게임 창이 움직이는 동안엔 이벤트 훅(follow)이 매 프레임 즉시 따라붙는다.
+                if collapsed {
+                    if let Some((tw, th)) = tile_size_phys(app) {
+                        let (rx, ry) = resolve_game_rel(app, game, tw, th);
+                        let ff = follow::follow();
+                        ff.set_params(rx, ry, tw);
+                        ff.set_enabled(true);
+                        let target = geometry::tile_follow(game, tw, th, rx, ry);
+                        follow::move_to(target);
+                    }
+                } else {
+                    follow::follow().set_enabled(false);
+                }
+            } else {
+                follow::follow().set_enabled(false);
+                if w.is_visible().unwrap_or(false) {
+                    let _ = w.hide();
+                }
+            }
+        }
+        gametrack::GameState::Minimized => {
+            *state.game_rect.lock().unwrap() = None;
+            follow::follow().set_enabled(false);
+            if w.is_visible().unwrap_or(false) {
+                let _ = w.hide();
+            }
+        }
+        gametrack::GameState::NotFound => {
+            // 게임을 못 찾으면 v1 과 동일: 창은 보이게 두되 위치는 건드리지 않는다.
+            *state.game_rect.lock().unwrap() = None;
+            state.force_show.store(false, Ordering::SeqCst);
+            follow::follow().set_enabled(false);
+            if !w.is_visible().unwrap_or(true) {
+                let _ = w.show();
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn start_game_follow(app: AppHandle) {
+    // 우리 창 HWND 를 훅에 등록하고(이동 대상), 위치 이벤트 전용 스레드를 띄운다.
+    if let Some(w) = app.get_webview_window(MAIN) {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        if let Ok(h) = w.window_handle() {
+            if let RawWindowHandle::Win32(hh) = h.as_raw() {
+                follow::follow().set_our_hwnd(hh.hwnd.get());
+            }
+        }
+    }
+    follow::start_thread();
+    let proc = app.state::<AppState>().game_proc.clone();
+    std::thread::spawn(move || {
+        let mut cached: isize = 0;
+        let mut tick: u64 = 0;
+        let mut last_pid: u32 = 0;
+        loop {
+            std::thread::sleep(Duration::from_millis(GAME_POLL_MS));
+            tick = tick.wrapping_add(1);
+            let state = app.state::<AppState>();
+            // 게임 밖 방식이거나 트레이로 숨긴 동안엔 아무것도 하지 않는다(CPU 유휴).
+            // 게임 안 방식에서는 접힌 아이콘·펼친 창 모두 같은 규칙으로 표시/숨김을 갱신한다.
+            if !is_inside_mode(&state) || state.hidden.load(Ordering::SeqCst) {
+                cached = 0;
+                follow::follow().set_enabled(false);
+                follow::follow().set_game_hwnd(0);
+                if last_pid != 0 {
+                    follow::set_game_pid(0);
+                    last_pid = 0;
+                }
+                continue;
+            }
+            // 붙은 창이 없을 땐 EnumWindows 를 드물게만 돌려 CPU 를 아낀다.
+            if cached == 0 && tick % 12 != 0 {
+                continue;
+            }
+            let gs = gametrack::query(&proc, &mut cached);
+            // 위치 이벤트 훅에 게임 창/pid 를 공유한다(창이 움직이면 훅이 즉시 따라감).
+            match gs {
+                gametrack::GameState::Visible { pid, .. } => {
+                    follow::follow().set_game_hwnd(cached);
+                    if pid != last_pid {
+                        follow::set_game_pid(pid);
+                        last_pid = pid;
+                    }
+                }
+                _ => {
+                    follow::follow().set_game_hwnd(0);
+                    if last_pid != 0 {
+                        follow::set_game_pid(0);
+                        last_pid = 0;
+                    }
+                }
+            }
+            apply_game_follow(&app, gs);
+        }
+    });
+}
+
+/// 접힌 아이콘을 사용자가 드래그했을 때 위치를 저장한다.
+/// 게임 안 방식이고 게임이 붙어 있으면 게임 창 안으로 clamp 하고 상대 위치(game_tile)를,
+/// 그 밖(게임 밖 방식, 또는 게임 미발견)이면 화면 절대 위치(tile_pos)를 따로 저장한다.
+/// 따라가기 루프/크기변경이 방금 옮긴 이동이면 아무것도 하지 않는다(무한 반복 방지).
+#[cfg(windows)]
+fn handle_tile_moved(window: &tauri::Window, state: &AppState, inside: bool) {
+    let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else { return };
+    // 따라가기(이벤트 훅)가 SetWindowPos 로 방금 옮긴 위치면 사용자 드래그가 아니므로 저장 안 함.
+    if follow::follow().is_programmatic(pos.x, pos.y) {
+        return;
+    }
+    if let Some(p) = *state.tile_prog_pos.lock().unwrap() {
+        if p.x == pos.x && p.y == pos.y {
+            return;
+        }
+    }
+    let (tw, th) = (size.width as i32, size.height as i32);
+    if inside {
+        if let Some(game) = *state.game_rect.lock().unwrap() {
+            let clamped = geometry::tile_follow(game, tw, th, pos.x - game.x, pos.y - game.y);
+            state.settings.lock().unwrap().game_tile = Some(config::GameTile {
+                rel_x: clamped.x - game.x,
+                rel_y: clamped.y - game.y,
+            });
+            state.bounds_dirty.store(true, Ordering::SeqCst);
+            if clamped.x != pos.x || clamped.y != pos.y {
+                *state.tile_prog_pos.lock().unwrap() = Some(clamped);
+                let _ = window.set_position(PhysicalPosition { x: clamped.x, y: clamped.y });
+            }
+            return;
+        }
+    }
+    // 자유 위치 저장(게임 밖 방식, 또는 게임 안이지만 게임 미발견).
+    state.settings.lock().unwrap().tile_pos = Some(Rect::new(pos.x, pos.y, tw, th));
+    state.bounds_dirty.store(true, Ordering::SeqCst);
+}
+
+/// WebView2 기본 UI 끄기: 상태 표시줄(링크 hover 시 좌하단 주소), 기본 우클릭 메뉴, 브라우저 단축키.
+#[cfg(windows)]
+fn disable_webview_chrome(app: &AppHandle) {
+    for label in [MAIN, SHOP, BOX, SETTINGS] {
+        let Some(w) = app.get_webview_window(label) else { continue };
+        let _ = w.with_webview(|wv| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+            use windows_core::Interface;
+            if let Ok(core) = wv.controller().CoreWebView2() {
+                if let Ok(settings) = core.Settings() {
+                    let _ = settings.SetIsStatusBarEnabled(false);
+                    let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                    if let Ok(s3) = settings.cast::<ICoreWebView2Settings3>() {
+                        let _ = s3.SetAreBrowserAcceleratorKeysEnabled(false);
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[cfg(not(windows))]
+fn disable_webview_chrome(_app: &AppHandle) {}
+
+fn show_window(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    state.hidden.store(false, Ordering::SeqCst);
+    let collapsed = state.collapsed.load(Ordering::SeqCst);
+    if collapsed {
+        // 트레이에서 복귀: 숨기기 전 상태(접힌 아이콘, 같은 자리) 그대로 다시 보인다.
+        // 게임 안 방식이면 아는 게임 위치로 맞춰 둔다(이후 포그라운드 규칙은 루프가 관리).
+        // 복귀 직후엔 포그라운드가 게임이 아니어도 보이도록 force_show 를 세운다
+        // (게임이 한 번 맨 앞으로 오면 따라가기 루프가 해제).
+        #[cfg(windows)]
+        if is_inside_mode(&state) {
+            state.force_show.store(true, Ordering::SeqCst);
+            let game = *state.game_rect.lock().unwrap();
+            if let (Some(w), Some(game)) = (app.get_webview_window(MAIN), game) {
+                if let Some(target) = game_tile_target(app, game) {
+                    set_tile_pos(app, &w, target);
+                }
+            }
+        }
+        if let Some(w) = app.get_webview_window(MAIN) {
+            let _ = w.show();
+            let _ = w.unminimize();
+        }
+    } else {
+        expand_window(app);
+        if let Some(w) = app.get_webview_window(MAIN) {
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
     }
 }
 
 fn hide_window_handle(app: &AppHandle) {
+    // 트레이로 숨김. 따라가기 루프가 다시 띄우지 않도록 hidden 을 세운다.
+    app.state::<AppState>().hidden.store(true, Ordering::SeqCst);
+    // 숨긴 창을 이벤트 훅이 계속 옮기지 않도록 즉시 끈다.
+    #[cfg(windows)]
+    follow::follow().set_enabled(false);
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.hide();
     }
@@ -340,6 +775,11 @@ fn collect_work_areas(w: &tauri::WebviewWindow) -> (Vec<Rect>, usize) {
         .and_then(|pr| rects.iter().position(|r| *r == pr))
         .unwrap_or(0);
     (rects, primary)
+}
+
+/// "게임 안" 방식인지. "게임 밖"(기존 v1)이면 false.
+fn is_inside_mode(state: &AppState) -> bool {
+    config::resolve_overlay_mode(&state.settings.lock().unwrap().overlay_mode) == config::MODE_INSIDE
 }
 
 fn shop_side(state: &AppState) -> Side {
@@ -685,18 +1125,18 @@ fn apply_remote(app: &AppHandle, raw: &str) {
     let outcome = {
         let current = state.tasks.lock().unwrap().clone();
         let (next, outcome) = tasklist::replace_if_valid(current, raw);
-        if matches!(outcome, ReplaceOutcome::Replaced) {
+        if matches!(outcome, tasklist::ReplaceOutcome::Replaced) {
             *state.tasks.lock().unwrap() = next.clone();
             state.settings.lock().unwrap().cached_list = Some(next);
         }
         outcome
     };
     match outcome {
-        ReplaceOutcome::Replaced => {
+        tasklist::ReplaceOutcome::Replaced => {
             persist(&state);
             let _ = app.emit("tasks-updated", snapshot(&state));
         }
-        ReplaceOutcome::Rejected(e) => {
+        tasklist::ReplaceOutcome::Rejected(e) => {
             eprintln!("[overlay] 원격 목록 거부(현재 목록 유지): {e}");
         }
     }
@@ -841,10 +1281,12 @@ fn set_no_activate(value: bool, app: AppHandle, state: tauri::State<AppState>) -
 
 #[tauri::command]
 fn set_autostart(value: bool, app: AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
-    use tauri_plugin_autostart::ManagerExt;
-    let mgr = app.autolaunch();
-    let res = if value { mgr.enable() } else { mgr.disable() };
-    res.map_err(|e| e.to_string())?;
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let mgr = app.autolaunch();
+        let res = if value { mgr.enable() } else { mgr.disable() };
+        res.map_err(|e| e.to_string())?;
+    }
     state.settings.lock().unwrap().autostart = value;
     persist(&state);
     Ok(())
@@ -931,6 +1373,78 @@ fn set_shop_side(value: String, app: AppHandle, state: tauri::State<AppState>) {
     state.settings.lock().unwrap().shop_side = v.to_string();
     persist(&state);
     reposition_shop_if_open(&app);
+}
+
+#[tauri::command]
+fn set_tile_size(value: f64, app: AppHandle, state: tauri::State<AppState>) -> f64 {
+    let v = config::clamp_tile_size(value);
+    state.settings.lock().unwrap().tile_size = v;
+    persist(&state);
+    apply_tile_size(&app);
+    v
+}
+
+#[tauri::command]
+fn set_overlay_mode(value: String, app: AppHandle, state: tauri::State<AppState>) -> String {
+    let v = if value == config::MODE_INSIDE {
+        config::MODE_INSIDE
+    } else {
+        config::MODE_OUTSIDE
+    };
+    state.settings.lock().unwrap().overlay_mode = Some(v.to_string());
+    // 게임 밖으로 바꾸면 추적 상태를 비운다(따라가기 루프도 즉시 쉰다).
+    if v == config::MODE_OUTSIDE {
+        *state.game_rect.lock().unwrap() = None;
+    }
+    state.force_show.store(false, Ordering::SeqCst);
+    persist(&state);
+    reposition_collapsed_for_mode(&app);
+    v.to_string()
+}
+
+/// 접힌 아이콘 위치를 기본(왼쪽 가운데)으로 되돌린다.
+/// 게임 안: 상대 위치(game_tile) 삭제 → 왼쪽 가운데로 재계산. 게임 밖: 화면 왼쪽 가운데로.
+#[tauri::command]
+fn reset_tile_pos(app: AppHandle, state: tauri::State<AppState>) {
+    let inside = is_inside_mode(&state);
+    {
+        let mut s = state.settings.lock().unwrap();
+        if inside {
+            s.game_tile = None;
+        } else {
+            s.tile_pos = None;
+        }
+    }
+    persist(&state);
+    #[cfg(windows)]
+    reset_tile_to_left_center(&app, inside);
+}
+
+/// reset_tile_pos 의 실제 재배치. 접힌 상태가 아니거나 숨김 중이면 위치만 저장하고 끝난다.
+#[cfg(windows)]
+fn reset_tile_to_left_center(app: &AppHandle, inside: bool) {
+    let state = app.state::<AppState>();
+    if inside {
+        // game_tile 이 None 이므로 따라가기가 왼쪽 가운데 기본값을 다시 만든다.
+        reposition_collapsed_for_mode(app);
+        return;
+    }
+    let Some(w) = app.get_webview_window(MAIN) else { return };
+    let Ok(Some(m)) = w.current_monitor().or_else(|_| w.primary_monitor()) else { return };
+    let scale = m.scale_factor();
+    let s = (state.settings.lock().unwrap().tile_size * scale).round() as i32;
+    let margin = (TILE_MARGIN * scale).round() as i32;
+    let (areas, aprimary) = collect_work_areas(&w);
+    let area = areas.get(aprimary).copied().unwrap_or(Rect::new(0, 0, 1920, 1040));
+    let base = geometry::tile_left_center(area, s, margin);
+    let (monitors, primary) = collect_monitors(&w);
+    let placed = geometry::clamp_tile_to_monitors(base, &monitors, primary);
+    state.settings.lock().unwrap().tile_pos = Some(placed);
+    state.bounds_dirty.store(true, Ordering::SeqCst);
+    if state.collapsed.load(Ordering::SeqCst) && !state.hidden.load(Ordering::SeqCst) {
+        let _ = w.set_size(PhysicalSize { width: s.max(1) as u32, height: s.max(1) as u32 });
+        set_tile_pos(app, &w, placed);
+    }
 }
 
 #[tauri::command]
@@ -1165,14 +1679,18 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle().clone();
-            let config_path = app
+            let config_dir = app
                 .path()
                 .app_config_dir()
-                .unwrap_or_else(|_| std::env::temp_dir())
-                .join("settings.json");
+                .unwrap_or_else(|_| std::env::temp_dir());
+            let config_path = config_dir.join("settings.json");
 
             let mut settings = config::load(&config_path);
 
+            // 마지막으로 접힌 상태였으면 다음 실행에서도 접힌 아이콘으로 복원한다.
+            let start_collapsed = settings.collapsed;
+
+            // 서버 목록을 우선 쓰고(마지막 저장본), 없거나 깨졌으면 내장 default_tasks.json 으로.
             let tasks = match settings.cached_list.clone() {
                 Some(list) if tasklist::validate(&list).is_ok() => list,
                 _ => bundled_tasks(),
@@ -1192,6 +1710,19 @@ pub fn run() {
                     .unwrap_or(false)
             });
 
+            let version = app.package_info().version.to_string();
+
+            // 조회 대상 게임 프로세스 이름. 디버그 빌드에서만 KK_GAME_PROC 로 바꿀 수 있다(개발용).
+            #[allow(unused_mut)]
+            let mut game_proc = DEFAULT_GAME_PROC.to_string();
+            #[cfg(debug_assertions)]
+            if let Ok(v) = std::env::var("KK_GAME_PROC") {
+                let v = v.trim().to_lowercase();
+                if !v.is_empty() {
+                    game_proc = v;
+                }
+            }
+
             // 웹뷰가 get_state 를 부르기 전에 등록이 끝나 있어야 한다.
             app.manage(AppState {
                 settings: Mutex::new(settings),
@@ -1201,13 +1732,18 @@ pub fn run() {
                 box_view: Mutex::new(None),
                 box_hide_gen: AtomicU64::new(0),
                 config_path,
-                version: app.package_info().version.to_string(),
+                version,
                 bounds_dirty: AtomicBool::new(false),
                 collapsed: AtomicBool::new(false),
+                hidden: AtomicBool::new(false),
+                force_show: AtomicBool::new(false),
                 update_status: Mutex::new(UpdateStatus::Idle),
                 changelog: Mutex::new(updater::embedded_changelog()),
                 updating: AtomicBool::new(false),
                 last_check_ms: AtomicU64::new(0),
+                game_proc,
+                game_rect: Mutex::new(None),
+                tile_prog_pos: Mutex::new(None),
             });
             let state = app.state::<AppState>();
 
@@ -1248,25 +1784,29 @@ pub fn run() {
                 let _ = w.show();
             }
 
+            disable_webview_chrome(&handle);
+
             remove_legacy_autostart();
 
             {
-                use tauri_plugin_autostart::ManagerExt;
-                let mgr = app.autolaunch();
-                let enabled = mgr.is_enabled().unwrap_or(false);
-                let want = state.settings.lock().unwrap().autostart;
-                if want && !enabled {
-                    let _ = mgr.enable();
-                } else if !want && enabled {
-                    let _ = mgr.disable();
+                {
+                    use tauri_plugin_autostart::ManagerExt;
+                    let mgr = app.autolaunch();
+                    let enabled = mgr.is_enabled().unwrap_or(false);
+                    let want = state.settings.lock().unwrap().autostart;
+                    if want && !enabled {
+                        let _ = mgr.enable();
+                    } else if !want && enabled {
+                        let _ = mgr.disable();
+                    }
                 }
-            }
 
-            {
-                let hotkey = state.settings.lock().unwrap().hotkey.clone();
-                if let Err(e) = register_hotkey(&handle, &hotkey) {
-                    eprintln!("[overlay] 전역 단축키 등록 실패({}): 설정에서 바꿔 주세요.", e);
-                    let _ = handle.emit("hotkey-failed", hotkey);
+                {
+                    let hotkey = state.settings.lock().unwrap().hotkey.clone();
+                    if let Err(e) = register_hotkey(&handle, &hotkey) {
+                        eprintln!("[overlay] 전역 단축키 등록 실패({}): 설정에서 바꿔 주세요.", e);
+                        let _ = handle.emit("hotkey-failed", hotkey);
+                    }
                 }
             }
 
@@ -1275,9 +1815,10 @@ pub fn run() {
             let quit_i = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let menu = Menu::with_items(app, &[&show_i, &hide_i, &sep, &quit_i])?;
+            let tray_tip = "깨비지지 오버레이";
             let _tray = TrayIconBuilder::with_id("main-tray")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("깨비지지 오버레이")
+                .tooltip(tray_tip)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -1300,6 +1841,18 @@ pub fn run() {
 
             persist(&state);
             start_fetch_loop(handle.clone());
+
+            #[cfg(windows)]
+            start_game_follow(handle.clone());
+
+            // 마지막 실행이 접힌 상태였으면 아이콘으로 접은 채 시작한다.
+            if start_collapsed {
+                let ch = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(600));
+                    collapse_window(&ch);
+                });
+            }
 
             {
                 let uh = handle.clone();
@@ -1355,7 +1908,17 @@ pub fn run() {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                     let app = window.app_handle();
                     let state = app.state::<AppState>();
-                    if state.collapsed.load(Ordering::SeqCst) || window.is_minimized().unwrap_or(false) {
+                    if state.collapsed.load(Ordering::SeqCst) {
+                        // 접힌 아이콘 드래그는 Moved 로만 저장한다. 크기 변경(Resized, 예: 접기·슬라이더)은
+                        // 위치를 아직 안 맞춘 시점에 오니 여기서 저장하면 엉뚱한 위치가 찍힌다.
+                        #[cfg(windows)]
+                        if matches!(event, WindowEvent::Moved(_)) {
+                            let inside = is_inside_mode(state.inner());
+                            handle_tile_moved(window, state.inner(), inside);
+                        }
+                        return;
+                    }
+                    if window.is_minimized().unwrap_or(false) {
                         return;
                     }
                     if let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) {
@@ -1388,6 +1951,9 @@ pub fn run() {
             close_shop,
             get_shop_payload,
             set_shop_side,
+            set_tile_size,
+            set_overlay_mode,
+            reset_tile_pos,
             show_box,
             request_close_box,
             cancel_close_box,
