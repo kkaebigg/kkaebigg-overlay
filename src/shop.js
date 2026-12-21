@@ -51,7 +51,7 @@ function priceEl(price) {
   const ic = document.createElement("span");
   ic.className = "scur";
   fillIcon(ic, price.icon, firstLetter(price.name));
-  ic.title = price.name || "";
+  ic.setAttribute("aria-label", price.name || "");
   const n = document.createElement("b");
   n.textContent = fmt(price.amount);
   wrap.appendChild(ic);
@@ -90,7 +90,7 @@ function itemRow(it) {
     const badge = document.createElement("span");
     badge.className = "sqty";
     badge.textContent = window.qtyBadge ? window.qtyBadge(qty) : String(qty);
-    badge.title = "1회 구매 " + fmt(qty) + "개";
+    badge.setAttribute("aria-label", "1회 구매 " + fmt(qty) + "개");
     ic.appendChild(badge);
   }
 
@@ -116,9 +116,9 @@ function itemRow(it) {
     row.addEventListener("click", () => {
       invoke("show_box", { boxId: bid, name, pin: true });
     });
-    row.title = it.name + (qty ? " · 1회 구매 " + fmt(qty) + "개" : "") + " · 상자 내용물 보기(클릭하면 고정)";
+    row.setAttribute("aria-label", it.name + (qty ? " · 1회 구매 " + fmt(qty) + "개" : "") + " · 상자 내용물 보기(클릭하면 고정)");
   } else {
-    row.title = it.name + (qty ? " · 1회 구매 " + fmt(qty) + "개" : "");
+    row.setAttribute("aria-label", it.name + (qty ? " · 1회 구매 " + fmt(qty) + "개" : ""));
   }
   return row;
 }

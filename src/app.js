@@ -5,7 +5,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const PLABEL = { daily: "매일", weekly: "매주", monthly: "한달" };
+const PLABEL = { daily: "오늘", weekly: "이번주", monthly: "이번달" };
 const TABS = ["daily", "weekly", "monthly"];
 const TAB_PERIODS = { daily: ["daily"], weekly: ["weekly", "biweekly"], monthly: ["monthly"] };
 const WDAY = ["월", "화", "수", "목", "금", "토", "일"];
@@ -133,7 +133,6 @@ function setStatus(t) {
 
 let state = null;
 let curPeriod = "daily";
-let filterIncomplete = false;
 let lastSig = "";
 let openShopId = "";
 
@@ -290,48 +289,13 @@ function nextContent() {
   return { word: occWord(best.at, now), name: best.name, left: leftClock(best.at - now) };
 }
 
-function cdFmt(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s >= 86400) {
-    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
-    return h ? d + "일 " + h + "시간 남음" : d + "일 남음";
-  }
-  if (s >= 3600) {
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    return m ? h + "시간 " + m + "분 남음" : h + "시간 남음";
-  }
-  if (s >= 60) return Math.floor(s / 60) + "분 남음";
-  return s + "초 남음";
-}
-function cdText(time, days) {
-  if (!time) return "";
-  const m = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!m) return "";
-  const at = nextOccurrence(+m[1], +m[2], days, Date.now());
-  return at == null ? "" : cdFmt(at - Date.now());
-}
 function bottomEl(r) {
-  if (r.countdown) {
-    const ds = document.createElement("span");
-    ds.className = "pds";
-    if (r.desc) ds.appendChild(document.createTextNode(r.desc + " · "));
-    const cd = document.createElement("span");
-    cd.className = "pcd";
-    cd.setAttribute("data-cd", r.id);
-    cd.textContent = cdText(r.time, r.days);
-    ds.appendChild(cd);
-    return ds;
-  }
-  if (r.desc) {
-    const ds = document.createElement("span");
-    ds.className = "pds";
-    ds.textContent = r.desc;
-    return ds;
-  }
-  return null;
-}
-function rowTitle(r) {
-  return r.desc ? r.name + " · " + r.desc : r.name;
+  // 항목 줄에는 설명만. 남은 시간은 상단 「다음 콘텐츠」 줄에서 알려준다.
+  if (!r.desc) return null;
+  const ds = document.createElement("span");
+  ds.className = "pds";
+  ds.textContent = r.desc;
+  return ds;
 }
 function applyShopOpen() {
   document.querySelectorAll(".prow[data-shop]").forEach((row) => {
@@ -342,7 +306,6 @@ function applyShopOpen() {
 function sig() {
   return JSON.stringify([
     curPeriod,
-    filterIncomplete,
     !!nextContent(),
     periodsWithItems().map((p) => {
       const i = periodInfo(p);
@@ -376,15 +339,11 @@ function render() {
     const l = document.createElement("span");
     l.className = "l";
     l.textContent = PLABEL[p];
-    const n = document.createElement("span");
-    n.className = "n";
-    n.textContent = info.done + " / " + info.total;
     const tt = document.createElement("span");
     tt.className = "t";
     tt.setAttribute("data-left", p);
     tt.textContent = leftShort(info.leftMs);
     t.appendChild(l);
-    t.appendChild(n);
     t.appendChild(tt);
     t.addEventListener("click", () => {
       curPeriod = p;
@@ -414,23 +373,13 @@ function render() {
     ph.appendChild(pn);
   }
 
-  const pf = document.createElement("button");
-  pf.type = "button";
-  pf.id = "pfilter";
-  pf.className = filterIncomplete ? "on" : "";
-  pf.textContent = "미완료만";
-  pf.addEventListener("click", () => {
-    filterIncomplete = !filterIncomplete;
-    redraw();
-  });
-  ph.appendChild(pf);
   panel.appendChild(ph);
 
   const pb = document.createElement("div");
   pb.id = "pbody";
   let any = false;
   rows(curPeriod).forEach((g) => {
-    const list = g.rows.filter((r) => !(filterIncomplete && r.done));
+    const list = g.rows;
     if (!list.length) return;
     const gh = document.createElement("div");
     gh.className = "pg";
@@ -467,7 +416,6 @@ function render() {
         body.type = "button";
         body.setAttribute("aria-label", r.name + " 물품 목록 열기");
       }
-      body.title = rowTitle(r);
 
       const ic = document.createElement("span");
       ic.className = "pic";
@@ -501,7 +449,7 @@ function render() {
   if (!any) {
     const e = document.createElement("div");
     e.className = "pempty";
-    e.textContent = filterIncomplete ? "남은 할 일이 없어요." : "항목이 없어요.";
+    e.textContent = "항목이 없어요.";
     pb.appendChild(e);
   }
   panel.appendChild(pb);
@@ -528,11 +476,6 @@ function refreshTimes() {
     const t = document.querySelector('.ptab .t[data-left="' + p + '"]');
     if (t) t.textContent = leftShort(periodInfo(p).leftMs);
   });
-  // 남은 시간은 제자리 글자만 갱신한다(목록을 다시 그리지 않아 클릭이 안 씹힘).
-  document.querySelectorAll(".pcd[data-cd]").forEach((elc) => {
-    const it = state.tasks.items.find((x) => x.id === elc.getAttribute("data-cd"));
-    if (it) elc.textContent = cdText(it.time, it.days);
-  });
   const nc = nextContent();
   const c = el("pnc"),
     m = el("pnm1");
@@ -558,6 +501,8 @@ function wireBar() {
   el("btn-hide").addEventListener("click", () => invoke("hide_window"));
   el("btn-min").addEventListener("click", () => invoke("collapse"));
   el("tile-hide").addEventListener("click", () => invoke("hide_window"));
+  // X 는 드래그 시작에서 제외: 아이콘 드래그 로직이 클릭을 삼키지 않게.
+  el("tile-hide").addEventListener("mousedown", (e) => e.stopPropagation());
   el("tile-open").addEventListener("click", () => invoke("expand"));
   let from = null;
   el("tile-open").addEventListener("mousedown", (e) => {
@@ -576,8 +521,18 @@ function wireBar() {
   });
 }
 
+// 접힌 아이콘(=창 전체) 크기를 64 기준 비율로 환산해 CSS 에 전달한다.
+// 창 폭(논리 px)이 곧 아이콘 크기라서, 설정에서 크기를 바꿔 창이 리사이즈되면 X 버튼도 함께 줄고 커진다.
+function syncTileScale() {
+  const w = window.innerWidth || 64;
+  const scale = Math.max(0.1, w / 64);
+  document.documentElement.style.setProperty("--tile-scale", String(scale));
+}
+
 async function init() {
   wireBar();
+  syncTileScale();
+  window.addEventListener("resize", syncTileScale);
   // 드물게 백엔드 상태 등록 직전에 호출되면 실패할 수 있어 잠깐 다시 시도한다.
   for (let i = 0; i < 40; i++) {
     try {
@@ -590,7 +545,10 @@ async function init() {
   redraw();
   setStatus("");
 
-  await listen("collapsed", (ev) => document.body.classList.toggle("collapsed", !!ev.payload));
+  await listen("collapsed", (ev) => {
+    document.body.classList.toggle("collapsed", !!ev.payload);
+    syncTileScale();
+  });
   await listen("tasks-updated", (ev) => {
     state = ev.payload;
     redraw();

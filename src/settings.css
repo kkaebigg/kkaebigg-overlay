@@ -385,6 +385,47 @@ input[type="checkbox"] {
   color: var(--accent);
 }
 
+.modeopt .sidecard {
+  padding: 11px 10px;
+  gap: 3px;
+}
+.modeopt .sidecard-cap {
+  font-size: 13px;
+}
+.sidecard-sub {
+  font-size: 10px;
+  color: var(--text-2);
+  text-align: center;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.sidecard:has(input:checked) .sidecard-sub {
+  color: var(--text);
+}
+
+.tile-size-row {
+  align-items: center;
+}
+.tile-size-row #tile-size {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tile-size-prev {
+  flex: none;
+  width: 128px;
+  height: 128px;
+  display: grid;
+  place-items: center;
+}
+.tile-size-prev img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
 #upd-log::-webkit-scrollbar,
 #pane-config::-webkit-scrollbar {
   width: 8px;

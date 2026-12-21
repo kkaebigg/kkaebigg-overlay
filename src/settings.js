@@ -107,6 +107,14 @@ async function loadChangelog() {
   }
 }
 
+function updateTilePreview(px) {
+  const img = el("tile-size-prev-img");
+  if (!img) return;
+  const v = Math.max(40, Math.min(128, Number(px) || 64));
+  img.style.width = v + "px";
+  img.style.height = v + "px";
+}
+
 function syncConfig() {
   if (!state) return;
   el("upd-cur-ver").textContent = "깨비지지 " + (state.version_label || "");
@@ -118,6 +126,13 @@ function syncConfig() {
   const side = state.shop_side === "right" ? "right" : "left";
   document.querySelectorAll('input[name="shop-side"]').forEach((r) => {
     r.checked = r.value === side;
+  });
+  const size = Number(state.tile_size) || 64;
+  el("tile-size").value = size;
+  updateTilePreview(size);
+  const mode = state.overlay_mode === "inside" ? "inside" : "outside";
+  document.querySelectorAll('input[name="overlay-mode"]').forEach((r) => {
+    r.checked = r.value === mode;
   });
 }
 
@@ -156,6 +171,21 @@ function wire() {
       invoke("set_shop_side", { value: e.target.value });
     });
   });
+  document.querySelectorAll('input[name="overlay-mode"]').forEach((r) => {
+    r.addEventListener("change", async (e) => {
+      if (!e.target.checked) return;
+      const v = await invoke("set_overlay_mode", { value: e.target.value });
+      if (state) state.overlay_mode = v;
+    });
+  });
+  el("tile-size").addEventListener("input", (e) => updateTilePreview(e.target.value));
+  el("tile-size").addEventListener("change", async (e) => {
+    const v = await invoke("set_tile_size", { value: Number(e.target.value) });
+    if (state) state.tile_size = v;
+    el("tile-size").value = v;
+    updateTilePreview(v);
+  });
+  el("btn-reset-tile").addEventListener("click", () => invoke("reset_tile_pos"));
   el("always-top").addEventListener("change", (e) => invoke("set_always_on_top", { value: e.target.checked }));
   el("no-activate").addEventListener("change", async (e) => {
     try {

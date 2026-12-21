@@ -102,10 +102,10 @@ body {
   z-index: 3;
   background: transparent;
   border-bottom: 1px solid var(--line);
-  padding: 8px;
+  padding: 5px 7px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 #ptabs {
   display: flex;
@@ -114,9 +114,9 @@ body {
 .ptab {
   flex: 1 1 0;
   min-width: 0;
-  padding: 5px 3px;
+  padding: 3px 2px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -132,16 +132,9 @@ body {
 .ptab .l {
   font-size: 12px;
   font-weight: 800;
+  white-space: nowrap;
 }
-.ptab .n {
-  font-size: 11px;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-.ptab.on .n {
-  color: var(--accent);
-}
-.ptab.all .n {
+.ptab.all .l {
   color: var(--jade);
 }
 .ptab .t {
@@ -178,22 +171,6 @@ body {
   font-weight: 800;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-}
-#pfilter {
-  align-self: flex-start;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-2);
-  font: 700 11px/1 var(--font);
-  cursor: pointer;
-}
-#pfilter.on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
 }
 #pbody {
   flex: 1 1 auto;
@@ -534,15 +511,17 @@ body.has-update #tile-open .tilenew {
 #tile-open:hover img {
   filter: brightness(1.15);
 }
+/* X 버튼은 접힌 아이콘 크기(--tile-scale, 64 기준 1.0)에 맞춰 함께 줄고 커진다.
+   너무 작아 못 누르지 않게 버튼은 12px 하한. svg 선 굵기는 viewBox 단위라 크기에 비례해 자동 스케일. */
 #tile-hide {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 20px;
-  height: 20px;
+  top: calc(3px * var(--tile-scale, 1));
+  right: calc(3px * var(--tile-scale, 1));
+  width: max(12px, calc(20px * var(--tile-scale, 1)));
+  height: max(12px, calc(20px * var(--tile-scale, 1)));
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--tile-scale, 1));
   background: rgba(18, 20, 24, 0.82);
   color: var(--text);
 }
@@ -551,8 +530,8 @@ body.has-update #tile-open .tilenew {
   color: var(--surface);
 }
 #tile-hide svg {
-  width: 13px;
-  height: 13px;
+  width: max(8px, calc(13px * var(--tile-scale, 1)));
+  height: max(8px, calc(13px * var(--tile-scale, 1)));
   fill: none;
   stroke: currentColor;
   stroke-width: 2.6;
