@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "프런트에는 core 기본 권한과 창 끌기만 준다. 창 조작·단축키·자동시작·업데이트는 Rust 쪽에서만 처리하고, updater·셸·파일시스템·HTTP 권한은 열지 않는다.",
-  "windows": ["main", "shop", "box", "settings"],
+  "windows": ["main", "shop", "box", "settings", "alarm"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
