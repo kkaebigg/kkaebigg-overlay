@@ -1,6 +1,6 @@
 [package]
 name = "kkaebigg-overlay"
-version = "2.0.0"
+version = "3.0.1"
 description = "깨비지지 오늘 할 일 오버레이"
 authors = ["kkaebigg"]
 edition = "2021"
@@ -13,6 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [features]
 # 업데이트 경로를 로컬 http 서버로 돌려 시험할 때만 켠다. 정식 빌드에서는 끈다.
 updtest = []
+# 테스트 빌드용. 설정 경로를 app_config_dir/v2test 로 분리하고(KK_CONFIG_DIR 로 덮어쓰기 가능),
+# KK_GAME_EXE 로 조회 대상 프로세스명을 바꿔 더미 창으로 따라가기를 시험한다. 정식 빌드에서는 끈다.
+v2test = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -37,6 +40,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_Graphics_Gdi",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Accessibility",
+  "Win32_UI_Shell",
   "Win32_System_Registry",
   "Win32_System_Threading",
 ] }

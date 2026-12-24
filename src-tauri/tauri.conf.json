@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "깨비지지 오버레이",
   "mainBinaryName": "kkaebigg-overlay",
-  "version": "2.0.0",
+  "version": "3.0.1",
   "identifier": "com.kkaebigg.overlay",
   "build": {
     "frontendDist": "../src"
@@ -13,9 +13,9 @@
       {
         "label": "main",
         "title": "깨비지지 오버레이",
-        "width": 274,
+        "width": 302,
         "height": 812,
-        "minWidth": 220,
+        "minWidth": 248,
         "minHeight": 320,
         "decorations": false,
         "transparent": true,
@@ -64,8 +64,8 @@
         "label": "settings",
         "title": "깨비지지 설정",
         "url": "settings.html",
-        "width": 640,
-        "height": 420,
+        "width": 680,
+        "height": 460,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
@@ -75,10 +75,27 @@
         "skipTaskbar": true,
         "visible": false,
         "shadow": false
+      },
+      {
+        "label": "alarm",
+        "title": "깨비지지 알람",
+        "url": "alarm.html",
+        "width": 300,
+        "height": 120,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "shadow": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://kkaebigg.com; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; img-src 'self' data: https://kkaebigg.com; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

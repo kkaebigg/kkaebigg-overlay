@@ -1,0 +1,15 @@
+{
+  "note": "오버레이 알람 카탈로그. 요일 0=월 … 6=일, 시각은 KST HH:MM. 근거 site/data/scheduler.json. rules[].id 는 규칙별 안정 id(음성 파일표 overlay/src/alarm-audio.js 의 파일 키와 맞춤).",
+  "contents": [
+    { "id": "fieldboss", "name": "필드 보스" },
+    { "id": "nakhwa", "name": "낙화의 전장" },
+    { "id": "dimension", "name": "차원 점령전" }
+  ],
+  "rules": [
+    { "id": "fieldboss_sangun", "content": "fieldboss", "title": "필드 보스 · 산군대호", "voice": "필드 보스 산군대호", "days": [0, 2, 4, 6], "time": "21:00" },
+    { "id": "fieldboss_haegol", "content": "fieldboss", "title": "필드 보스 · 해골장군", "voice": "필드 보스 해골장군", "days": [1, 3, 5], "time": "21:00" },
+    { "id": "nakhwa_boss", "content": "nakhwa", "title": "낙화의 전장 · 보스 타임", "voice": "낙화의 전장 보스 타임", "days": [0, 2, 3, 4, 5, 6], "time": "21:10" },
+    { "id": "nakhwa_lord", "content": "nakhwa", "title": "낙화의 전장 · 낙화의 주인", "voice": "낙화의 주인", "days": [0, 2, 3, 4, 5, 6], "time": "22:00" },
+    { "id": "dimension", "content": "dimension", "title": "차원 점령전", "voice": "차원 점령전", "days": [1], "time": "21:10" }
+  ]
+}
