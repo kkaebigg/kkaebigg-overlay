@@ -1,0 +1,139 @@
+/* 능력치 효율 탭 스타일. 모든 규칙은 .kkpower 안으로 한정하고 styles.css 색 토큰을 쓴다.
+   좁은 오버레이(펼침 폭 약 302px)에 맞춘 촘촘한 어두운 UI. 왼쪽 색 줄 강조 없음.
+   v5: 개인 능력치 정밀 계산 UI를 제거했다(합계 + 안내 + 목록만). */
+.kkpower {
+  padding: 6px 8px 10px;
+  font-size: 11px;
+  color: var(--text);
+}
+
+/* ── 맨 위 합계(스크롤해도 고정) ── */
+.kkpower .kkp-sumbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: -6px -8px 6px;
+  padding: 7px 8px 6px;
+  background: rgba(var(--shell-rgb), 1);
+  border-bottom: 1px solid var(--line);
+}
+.kkpower .kkp-sum-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.kkpower .kkp-sum-lb {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-2);
+}
+.kkpower .kkp-sum-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.kkpower .kkp-sum-clear {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 700 10px var(--font);
+  cursor: pointer;
+}
+.kkpower .kkp-sum-clear:hover { background: var(--surface-2); color: var(--text); }
+.kkpower .kkp-sum-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── 합계 바로 아래: % 능력치 안내(스펙업 계산기) ── */
+.kkpower .kkp-pct {
+  margin: 0 0 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.kkpower .kkp-pct-t {
+  margin: 0 0 7px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.kkpower .kkp-btn {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: 700 11px var(--font);
+  cursor: pointer;
+}
+.kkpower .kkp-btn:hover { background: var(--accent); color: var(--surface); }
+.kkpower .kkp-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── 한 줄 안내 ── */
+.kkpower .kkp-hint-line {
+  margin: 0 0 7px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+/* ── 능력치 목록(한 줄 = 이름 / 수치 / +전투력) ── */
+.kkpower .kkp-list {
+  display: flex;
+  flex-direction: column;
+}
+.kkpower .kkp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 1px;
+  border-top: 1px solid var(--line);
+}
+.kkpower .kkp-row:first-child { border-top: 0; }
+.kkpower .kkp-row-n {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 10px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kkpower .kkp-row-amt {
+  flex: none;
+  width: 62px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 10px var(--font);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.kkpower .kkp-row-amt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
+}
+.kkpower .kkp-row-v {
+  flex: none;
+  width: 72px;
+  text-align: right;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.kkpower .kkp-row-v.is-hint {
+  font-weight: 600;
+  color: var(--text-2);
+  opacity: 0.75;
+}

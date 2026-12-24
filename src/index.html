@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>깨비지지 오버레이</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="power.css" />
   </head>
   <body>
     <div id="shell">
@@ -20,13 +21,21 @@
       </header>
 
       <div id="panel" aria-live="polite"></div>
+      <div id="power-root"></div>
 
       <footer id="status"></footer>
     </div>
+    <nav id="bookmarks" aria-label="탭">
+      <button class="bm" type="button" data-tab="todo" aria-label="할 일"><span>할일</span></button>
+      <button class="bm" type="button" data-tab="power" aria-label="능력치"><span>능력치</span></button>
+    </nav>
     <div id="tile">
       <button id="tile-open" type="button" aria-label="펼치기"><img src="logo.png" alt="" draggable="false" /><span class="tilenew" aria-hidden="true">NEW</span></button>
       <button id="tile-hide" type="button" aria-label="숨기기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </div>
+    <script src="power-data.js"></script>
+    <script src="power-core.js"></script>
+    <script src="power.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

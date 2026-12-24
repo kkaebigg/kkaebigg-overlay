@@ -131,10 +131,42 @@ function setStatus(t) {
   el("status").textContent = t || "";
 }
 
+// 머리(접기·펴기·숨기기 버튼)는 항상 보이게: 본문(#pbody) 말고는 절대 스크롤되지 않도록 고정한다.
+// 숨긴 체크박스 input 에 포커스가 가면 브라우저가 상위 문서/#shell 까지 scrollIntoView 로 끌어올려
+// 머리와 윗줄이 잘려 사용자가 복구하지 못하던 버그를 이중으로 막는다(리사이즈해야 돌아오던 증상).
+function pinChrome() {
+  const clamp = (node) => {
+    if (!node) return;
+    if (node.scrollTop) node.scrollTop = 0;
+    if (node.scrollLeft) node.scrollLeft = 0;
+  };
+  // scroll 이벤트는 버블하지 않지만 캡처 단계에서는 window 까지 도달한다.
+  window.addEventListener(
+    "scroll",
+    (e) => {
+      const t = e.target;
+      if (t === document || t === document.documentElement || t === document.body) {
+        clamp(document.documentElement);
+        clamp(document.body);
+      } else if (t && t.id === "shell") {
+        clamp(t);
+      }
+      // #pbody(의도된 스크롤 영역)는 건드리지 않는다.
+    },
+    true
+  );
+}
+
 let state = null;
 let curPeriod = "daily";
 let lastSig = "";
 let openShopId = "";
+// 서버 시간 − PC 시계(ms). 백엔드가 kkaebigg.com 응답으로 재서 넣어 준다.
+// PC 시계가 틀려도 타이머·리셋이 인게임과 같게 보이도록 모든 시각 계산에 더한다.
+let timeOffset = 0;
+function now() {
+  return Date.now() + timeOffset;
+}
 
 function kParts(ms) {
   const d = new Date(ms + KST);
@@ -211,7 +243,7 @@ function leftClock(ms) {
 }
 
 function todayWd() {
-  return kParts(dailyStart(Date.now())).wd;
+  return kParts(dailyStart(now())).wd;
 }
 function dayOpen(it) {
   if (it.period !== "daily") return true;
@@ -230,8 +262,9 @@ function periodInfo(tab) {
   const items = visibleItems(tab);
   const done = items.filter((it) => state.checked[it.id]).length;
   const main = (TAB_PERIODS[tab] || [tab])[0];
-  const nr = nextReset(main, Date.now());
-  return { done, total: items.length, leftMs: nr == null ? null : nr - Date.now() };
+  const t = now();
+  const nr = nextReset(main, t);
+  return { done, total: items.length, leftMs: nr == null ? null : nr - t };
 }
 function rows(tab) {
   const items = visibleItems(tab);
@@ -276,17 +309,17 @@ function occWord(at, now) {
   return WDAY[kParts(at).wd] + " " + t;
 }
 function nextContent() {
-  const now = Date.now();
+  const t = now();
   let best = null;
   for (const it of state.tasks.items) {
     if (!it.time || state.visible[it.id] === false) continue;
     const m = /^(\d{2}):(\d{2})$/.exec(it.time);
     if (!m) continue;
-    const at = nextOccurrence(+m[1], +m[2], it.days, now);
+    const at = nextOccurrence(+m[1], +m[2], it.days, t);
     if (at != null && (best == null || at < best.at)) best = { at, name: it.name };
   }
   if (!best) return null;
-  return { word: occWord(best.at, now), name: best.name, left: leftClock(best.at - now) };
+  return { word: occWord(best.at, t), name: best.name, left: leftClock(best.at - t) };
 }
 
 function bottomEl(r) {
@@ -471,7 +504,6 @@ function redraw() {
 
 function refreshTimes() {
   if (!state) return;
-  const now = Date.now();
   periodsWithItems().forEach((p) => {
     const t = document.querySelector('.ptab .t[data-left="' + p + '"]');
     if (t) t.textContent = leftShort(periodInfo(p).leftMs);
@@ -512,12 +544,54 @@ function wireBar() {
   window.addEventListener("mousemove", (e) => {
     if (!from || Math.hypot(e.screenX - from[0], e.screenY - from[1]) < 5) return;
     from = null;
-    window.__TAURI__.window.getCurrentWindow().startDragging();
+    // 백엔드로 드래그를 시작해 사용자 드래그 플래그를 세운다(접힌 위치 저장 fail-closed).
+    invoke("start_drag");
   });
   el("btn-refresh").addEventListener("click", async () => {
     setStatus("목록 확인 중…");
     await invoke("refresh_now");
     setTimeout(() => setStatus(""), 2000);
+  });
+}
+
+let curTab = "todo";
+let powerMounted = false;
+
+function applyTileOpacity(v) {
+  const n = Math.max(0.2, Math.min(1, Number(v)));
+  if (!Number.isNaN(n)) document.documentElement.style.setProperty("--tile-alpha", String(n));
+}
+
+function mountPower() {
+  const root = el("power-root");
+  if (!root || powerMounted) return;
+  if (window.KKPower && typeof window.KKPower.mount === "function") {
+    powerMounted = true;
+    // 개인 능력치 정밀 계산을 없앴으므로 load/save 는 넘기지 않는다(기본값 M=1 목록만).
+    window.KKPower.mount(root, {
+      openSite: () => invoke("open_site_power"),
+    });
+  }
+}
+
+function applyTab(name, persist) {
+  curTab = name === "power" ? "power" : "todo";
+  document.body.classList.toggle("tab-power", curTab === "power");
+  document.body.classList.toggle("tab-todo", curTab === "todo");
+  document.querySelectorAll(".bm").forEach((b) => {
+    const on = b.dataset.tab === curTab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  if (curTab === "power") mountPower();
+  // 능력치 탭에서는 숫자 입력을 받아야 하므로 잠시 포커스를 받게 하고, 떠나면 원래 설정대로.
+  invoke("set_power_focus", { active: curTab === "power" });
+  if (persist) invoke("set_bookmark_tab", { value: curTab });
+}
+
+function wireBookmarks() {
+  document.querySelectorAll(".bm").forEach((b) => {
+    b.addEventListener("click", () => applyTab(b.dataset.tab, true));
   });
 }
 
@@ -530,7 +604,9 @@ function syncTileScale() {
 }
 
 async function init() {
+  pinChrome();
   wireBar();
+  wireBookmarks();
   syncTileScale();
   window.addEventListener("resize", syncTileScale);
   // 드물게 백엔드 상태 등록 직전에 호출되면 실패할 수 있어 잠깐 다시 시도한다.
@@ -542,12 +618,30 @@ async function init() {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  if (state) {
+    applyTileOpacity(state.tile_opacity);
+    applyTab(state.bookmark_tab === "power" ? "power" : "todo", false);
+  }
+  try {
+    const off = Number(await invoke("get_time_offset"));
+    if (!Number.isNaN(off)) timeOffset = off;
+  } catch (e) {}
   redraw();
   setStatus("");
 
+  await listen("time-offset", (ev) => {
+    const v = Number(ev.payload);
+    if (!Number.isNaN(v)) {
+      timeOffset = v;
+      redraw();
+    }
+  });
   await listen("collapsed", (ev) => {
-    document.body.classList.toggle("collapsed", !!ev.payload);
+    const collapsed = !!ev.payload;
+    document.body.classList.toggle("collapsed", collapsed);
     syncTileScale();
+    // 접히면 포커스를 저장된 설정대로 되돌리고, 펼치면 능력치 탭일 때만 다시 포커스를 받게 한다.
+    invoke("set_power_focus", { active: !collapsed && curTab === "power" });
   });
   await listen("tasks-updated", (ev) => {
     state = ev.payload;
@@ -567,6 +661,13 @@ async function init() {
     if (!Number.isNaN(v)) {
       if (state) state.opacity = v;
       document.documentElement.style.setProperty("--bg-alpha", String(v));
+    }
+  });
+  await listen("tile-opacity", (ev) => {
+    const v = Number(ev.payload);
+    if (!Number.isNaN(v)) {
+      if (state) state.tile_opacity = v;
+      applyTileOpacity(v);
     }
   });
   await listen("update-available", (ev) => {

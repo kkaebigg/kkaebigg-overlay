@@ -6,6 +6,7 @@
     <title>깨비지지 설정</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="listedit.css" />
   </head>
   <body class="setwin">
     <div id="swrap">
@@ -24,6 +25,12 @@
           <button class="stab" type="button" role="tab" id="tabbtn-config" data-tab="config" aria-selected="false">
             <span>설정</span>
           </button>
+          <button class="stab" type="button" role="tab" id="tabbtn-alarm" data-tab="alarm" aria-selected="false">
+            <span>알람</span><span class="tabnew" aria-hidden="true">NEW</span>
+          </button>
+          <button class="stab" type="button" role="tab" id="tabbtn-listedit" data-tab="listedit" aria-selected="false">
+            <span>목록 편집</span><span class="tabnew" aria-hidden="true">NEW</span>
+          </button>
           <div id="snav-bottom">
             <button id="sbtn-quit" type="button" class="danger">종료</button>
             <p class="fan-note"><span>게임사와 관계없는</span> <span>팬 제작 프로그램</span></p>
@@ -35,7 +42,7 @@
             <div id="upd-top">
               <div id="upd-cur">
                 <span class="upd-cur-label">현재 버전</span>
-                <span id="upd-cur-ver">깨비지지 v2</span>
+                <span id="upd-cur-ver">깨비지지 v3.0.1</span>
               </div>
               <div id="upd-action">
                 <button id="upd-btn" type="button" disabled>확인 중…</button>
@@ -63,12 +70,15 @@
               </div>
               <p class="note">게임 안: 접힌 아이콘이 게임 화면에 붙어 따라다니고 게임이 맨 앞일 때만 보입니다. 게임 밖: 예전처럼 화면 어디에나 둘 수 있습니다.</p>
             </div>
-            <div class="field">
-              <label for="tile-size">접힌 아이콘 크기</label>
-              <div class="row tile-size-row">
+            <div class="field tile-group">
+              <div class="tile-controls">
+                <label for="tile-size">접힌 아이콘 크기</label>
                 <input id="tile-size" type="range" min="40" max="128" step="2" value="64" />
-                <span class="tile-size-prev" aria-hidden="true"><img id="tile-size-prev-img" src="logo.png" alt="" /></span>
+                <label for="tile-opacity">접힌 아이콘 투명도</label>
+                <input id="tile-opacity" type="range" min="0.2" max="1" step="0.05" value="1" />
+                <p class="note tile-op-note">마우스를 올리면 진해집니다.</p>
               </div>
+              <div class="tile-prev" aria-hidden="true"><img id="tile-size-prev-img" src="logo.png" alt="" /></div>
             </div>
             <div class="field">
               <label>접힌 아이콘 위치</label>
@@ -118,9 +128,40 @@
               <p id="hotkey-msg" class="note" hidden></p>
             </div>
           </div>
+
+          <div class="tabpane" id="pane-alarm" role="tabpanel" aria-labelledby="tabbtn-alarm" hidden>
+            <label class="check"><input id="alarm-master" type="checkbox" /> 알람 전체 켜기</label>
+            <p class="note">필드 보스·낙화의 전장·차원 점령전 시각에 우측 하단 팝업과 음성으로 알려줍니다.</p>
+            <div class="field">
+              <label>멘트마다 켜기 · 몇 분 전에 알릴까요</label>
+              <div id="alarm-table" class="alarm-table"></div>
+              <p class="note">체크한 멘트만 팝업·음성으로 알려줍니다. 줄 이름을 누르면 그 줄 전체를 켜고 끕니다. ▶로 멘트를 들어볼 수 있습니다.</p>
+            </div>
+            <label class="check"><input id="alarm-popup" type="checkbox" /> 팝업 보이기</label>
+            <label class="check"><input id="alarm-voice" type="checkbox" /> 음성으로 읽기</label>
+            <div class="field">
+              <label>목소리</label>
+              <div id="alarm-voicename" class="chips" role="group" aria-label="목소리"></div>
+            </div>
+            <div class="field">
+              <label for="alarm-volume">음량</label>
+              <input id="alarm-volume" type="range" min="0" max="1" step="0.05" value="0.8" />
+            </div>
+            <div class="row">
+              <button id="alarm-preview" type="button">미리 듣기</button>
+            </div>
+            <p class="note">미리 듣기는 팝업과 음성을 실제와 같은 방식으로 한 번 보여줍니다.</p>
+          </div>
+
+          <div class="tabpane" id="pane-listedit" role="tabpanel" aria-labelledby="tabbtn-listedit" hidden>
+            <div id="listedit-root"></div>
+          </div>
         </section>
       </div>
     </div>
+    <script src="icon-pack.js"></script>
+    <script src="listedit.js"></script>
+    <script src="alarm-audio.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

@@ -6,6 +6,8 @@
 :root {
   color-scheme: dark;
   --bg-alpha: 1;
+  --tile-alpha: 1;
+  --strip: 24px;
   --radius: 12px;
   --font: "KK Overlay Sans", "Malgun Gothic", system-ui, sans-serif;
 
@@ -40,12 +42,94 @@ body {
 
 #shell {
   height: 100vh;
+  margin-left: var(--strip);
   display: flex;
   flex-direction: column;
   background: rgba(var(--shell-rgb), var(--bg-alpha));
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
+}
+
+/* 책갈피 탭: 펼친 창 왼쪽 투명 띠로 튀어나온 세로 탭 2개. 접히면 안 보인다. */
+#bookmarks {
+  position: fixed;
+  left: 0;
+  /* 첫 탭 윗변을 패널 맨 위(둥근 모서리가 끝나는 곳)에 맞춘다. 가운데 정렬 없음. */
+  top: var(--radius);
+  width: var(--strip);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  z-index: 11;
+}
+.bm {
+  width: var(--strip);
+  min-height: 38px;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font: 800 10px/1 var(--font);
+  letter-spacing: 1px;
+  display: grid;
+  place-items: center;
+}
+/* 맞닿은 곳은 테두리가 두 겹이 되지 않게 한 줄로. 바깥 모서리만 둥글린다. */
+.bm + .bm {
+  border-top: 0;
+}
+.bm:first-child {
+  border-radius: 9px 0 0 0;
+}
+.bm:last-child {
+  border-radius: 0 0 0 9px;
+}
+.bm:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.bm.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* 선택된 탭이 본문과 이어져 보이게: 맞닿은 아래 탭의 윗선을 선택색과 맞춘다. */
+.bm.on + .bm {
+  border-top: 0;
+}
+body.collapsed #bookmarks {
+  display: none;
+}
+
+/* 능력치 탭 본문. 탭 상태에 따라 할 일 목록과 바꿔 보인다. */
+#power-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: none;
+}
+body.tab-power #panel {
+  display: none;
+}
+body.tab-power #power-root {
+  display: block;
+}
+#power-root::-webkit-scrollbar {
+  width: 8px;
+}
+#power-root::-webkit-scrollbar-button {
+  display: none;
+}
+#power-root::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
 }
 
 #bar {
@@ -212,6 +296,7 @@ body {
 }
 
 .pcheck {
+  position: relative;
   flex: none;
   align-self: stretch;
   display: grid;
@@ -482,6 +567,11 @@ body.collapsed .rz {
   background: var(--surface);
   border-radius: 10px;
   overflow: hidden;
+  opacity: var(--tile-alpha, 1);
+}
+/* 마우스를 올리면 접힌 아이콘을 다시 진하게. */
+#tile:hover #tile-open {
+  opacity: 1;
 }
 #tile-open .tilenew {
   display: none;

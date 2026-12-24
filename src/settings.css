@@ -403,21 +403,43 @@ input[type="checkbox"] {
   color: var(--text);
 }
 
-.tile-size-row {
-  align-items: center;
+/* 접힌 아이콘 설정: 왼쪽 열(크기·투명도 한 묶음) + 오른쪽 열(미리보기, 폭 고정 128). */
+.tile-group {
+  display: grid;
+  grid-template-columns: 1fr 128px;
+  gap: 14px;
+  align-items: start;
 }
-.tile-size-row #tile-size {
-  flex: 1 1 auto;
+.tile-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
 }
-.tile-size-prev {
-  flex: none;
+.tile-controls > * {
+  margin: 0;
+}
+.tile-controls label {
+  margin-bottom: 5px; /* 글자-막대 5px */
+}
+.tile-controls input[type="range"] {
+  width: 100%;
+}
+.tile-controls #tile-size {
+  margin-bottom: 12px; /* 크기 막대 → 투명도 글자 12px */
+}
+.tile-op-note {
+  margin-top: 5px;
+}
+/* 오른쪽 미리보기: 128 고정 칸 안에 가운데. 그림이 커져도 왼쪽 열이 밀리지 않는다. */
+.tile-prev {
   width: 128px;
   height: 128px;
   display: grid;
   place-items: center;
+  align-self: start;
 }
-.tile-size-prev img {
+.tile-prev img {
   display: block;
   width: 64px;
   height: 64px;
@@ -427,16 +449,155 @@ input[type="checkbox"] {
 }
 
 #upd-log::-webkit-scrollbar,
-#pane-config::-webkit-scrollbar {
+#pane-config::-webkit-scrollbar,
+#pane-alarm::-webkit-scrollbar,
+#pane-listedit::-webkit-scrollbar {
   width: 8px;
 }
+#upd-log::-webkit-scrollbar-button,
+#pane-config::-webkit-scrollbar-button,
+#pane-alarm::-webkit-scrollbar-button,
+#pane-listedit::-webkit-scrollbar-button {
+  display: none;
+}
 #upd-log::-webkit-scrollbar-thumb,
-#pane-config::-webkit-scrollbar-thumb {
+#pane-config::-webkit-scrollbar-thumb,
+#pane-alarm::-webkit-scrollbar-thumb,
+#pane-listedit::-webkit-scrollbar-thumb {
   background: var(--line);
   border-radius: 8px;
+}
+
+#tabbtn-alarm .tabnew,
+#tabbtn-listedit .tabnew {
+  display: inline-block;
+}
+
+#pane-alarm,
+#pane-listedit {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.alarm-contents {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 700 12px/1 var(--font);
+  cursor: pointer;
+}
+.chip:hover {
+  background: var(--surface-2);
+}
+.chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#alarm-preview {
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: 700 12px/1 var(--font);
+  cursor: pointer;
+}
+#alarm-preview:hover {
+  background: var(--surface-2);
 }
 
 button,
 input {
   font-family: var(--font);
+}
+
+/* 알람 멘트 표(줄=멘트, 칸=몇 분 전). 680x460 설정 창 안에 가로 넘침·줄바꿈 없이. */
+.alarm-table {
+  overflow-x: auto;
+}
+.altab {
+  border-collapse: collapse;
+  font: 400 12px/1.2 var(--font);
+  color: var(--text);
+}
+.altab th,
+.altab td {
+  padding: 3px 4px;
+  white-space: nowrap;
+}
+.altab-corner {
+  text-align: left;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.altab-colhead {
+  font-weight: 400;
+  color: var(--text-2);
+  text-align: center;
+  min-width: 42px;
+}
+.altab-playhead {
+  min-width: 26px;
+}
+.altab tbody tr + tr th,
+.altab tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+.altab-rowhead {
+  text-align: left;
+  padding-right: 8px;
+}
+.altab-rowtoggle {
+  vertical-align: middle;
+  margin: 0 6px 0 0;
+}
+.altab-rowtext {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  line-height: 1.15;
+}
+.altab-rowname {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.altab-rowsub {
+  font-size: 10px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.altab-td {
+  text-align: center;
+}
+.altab-cell {
+  vertical-align: middle;
+  cursor: pointer;
+}
+.altab-playcell {
+  text-align: center;
+}
+.altab-play {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--accent);
+  border-radius: var(--radius);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  cursor: pointer;
+}
+.altab-play:hover {
+  background: var(--accent-soft);
 }

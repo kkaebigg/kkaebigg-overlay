@@ -1,0 +1,567 @@
+/* 목록 편집 탭. 설정 창 한 칸(약 490×370) 안에서만 쓰고, 색은 styles.css 토큰을 그대로 쓴다. */
+.kklist {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font: 400 12.5px/1.4 var(--font);
+  color: var(--text);
+}
+
+.kklist-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.kklist-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kktab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: 700 12px/1 var(--font);
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+}
+.kktab:hover {
+  background: var(--surface-2);
+}
+.kktab.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kktab:focus-visible,
+.kkbtn:focus-visible,
+.kkrow-del:focus-visible,
+.kkrow-edit:focus-visible,
+.kkpick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.kkbtn {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: 700 12px/1 var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kkbtn:hover {
+  background: var(--surface-2);
+}
+.kkbtn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.kkbtn-primary:hover {
+  filter: brightness(1.08);
+  background: var(--accent);
+}
+.kkbtn[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kklist-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 6px;
+}
+.kkgh {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: 6px;
+  margin: 6px 0 2px;
+}
+.kkrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-top: 1px solid var(--line);
+}
+.kkrow:first-of-type {
+  border-top: 0;
+}
+.kkic {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.kkic img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.kkic svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kktx {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kknm {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kkds {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kkmine {
+  flex: none;
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 800;
+}
+.kkrow-edit,
+.kkrow-del {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+}
+.kkrow-edit:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.kkrow-del:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kkrow-edit svg,
+.kkrow-del svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kkempty {
+  padding: 16px 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 추가·수정 패널: 본문 위로 덮는다. */
+.kkpanel {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+.kkpanel[hidden] {
+  display: none;
+}
+.kkpanel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.kkpanel-title {
+  flex: 1 1 auto;
+  font-size: 13px;
+  font-weight: 800;
+}
+.kkpanel-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+}
+.kkpanel-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.kkpanel-close svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.kkroute {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  margin: 8px 0;
+}
+.kkroute .kktab {
+  flex: 1 1 0;
+}
+.kkpanel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* 아이콘 고르기가 열리면 바깥 패널 스크롤을 멈추고, 고르기가 몸체를 덮어 격자만 스크롤되게 한다
+   (바깥 스크롤 + 격자 스크롤이 겹쳐 두 개 보이던 문제 해결). */
+.kkpanel.choosing .kkpanel-body {
+  overflow: hidden;
+}
+.kkpanel.choosing .kkchooser {
+  position: absolute;
+  inset: 0;
+  margin-top: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  z-index: 2;
+}
+.kkpanel.choosing .kkchooser-tool,
+.kkpanel.choosing .kkchips {
+  flex: none;
+}
+.kkpanel.choosing .kkicons-grid {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+/* 고르기 */
+.kksearch {
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 12.5px/1 var(--font);
+}
+.kkpick-sec {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-2);
+  margin: 8px 0 4px;
+}
+.kkpick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  margin-bottom: 4px;
+}
+.kkpick:hover {
+  background: var(--surface-2);
+}
+.kkpick .kknm {
+  white-space: normal;
+}
+.kkpick-tag {
+  flex: none;
+  font-size: 10px;
+  color: var(--text-2);
+}
+
+/* 직접 입력 폼 */
+.kkform {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.kkfield {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kkfield > label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.kkinput,
+.kkselect {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 12.5px/1 var(--font);
+}
+.kkrowflex {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.kkrowflex .kkinput,
+.kkrowflex .kkselect {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kkicon-prev {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.kkicon-prev img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+}
+.kkicon-prev svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kkform-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.kkform-foot .kkbtn {
+  flex: 1 1 0;
+}
+.kkerr {
+  font-size: 11px;
+  color: var(--accent);
+  min-height: 14px;
+}
+/* 아이콘 고르기(폼 안에서 펼침) */
+.kkchooser {
+  margin-top: 6px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.kkchooser[hidden] {
+  display: none;
+}
+.kkchooser-tool {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.kkchooser-tool .kksearch {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.kkchooser-tool .kkbtn {
+  flex: none;
+}
+.kkchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 7px 0 5px;
+}
+.kkchip {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 700 11px/1.2 var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.kkchip:hover {
+  background: var(--surface-2);
+}
+.kkchip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kkchip:focus-visible,
+.kkicon-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.kkicons-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 36px);
+  gap: 5px;
+  margin-top: 4px;
+  max-height: 192px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.kkicons-grid::-webkit-scrollbar {
+  width: 8px;
+}
+.kkicons-grid::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+.kkicon-opt {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+}
+.kkicon-opt:hover {
+  border-color: var(--accent);
+}
+.kkicon-opt.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.kkicon-opt img {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+}
+.kkicon-opt svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* 되돌리기 토스트 */
+.kkundo {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+.kkundo[hidden] {
+  display: none;
+}
+.kkundo-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kkundo-btn {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--accent);
+  font: 800 12px/1 var(--font);
+  cursor: pointer;
+}
+.kkundo-btn:hover {
+  background: var(--accent-soft);
+}
+
+.kklist-body::-webkit-scrollbar,
+.kkpanel-body::-webkit-scrollbar {
+  width: 8px;
+}
+.kklist-body::-webkit-scrollbar-thumb,
+.kkpanel-body::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
