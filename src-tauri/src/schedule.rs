@@ -1,9 +1,23 @@
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDateTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
 const KST_OFFSET_SECS: i32 = 9 * 3600;
 const BIWEEKLY_SECS: i64 = 14 * 24 * 3600;
+
+/// 서버 시간 − PC 시계(ms). `timesync` 가 측정해 넣고, `now_kst()` 가 적용한다.
+/// 양수면 PC 시계가 느린 것이라 그만큼 앞당긴다. 측정 전·실패 시 0 = PC 시계 그대로.
+static OFFSET_MS: AtomicI64 = AtomicI64::new(0);
+
+pub fn offset_ms() -> i64 {
+    OFFSET_MS.load(Ordering::Relaxed)
+}
+
+pub fn set_offset_ms(v: i64) {
+    OFFSET_MS.store(v, Ordering::Relaxed);
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Reset {
@@ -17,7 +31,8 @@ pub fn kst() -> FixedOffset {
 }
 
 pub fn now_kst() -> DateTime<FixedOffset> {
-    chrono::Utc::now().with_timezone(&kst())
+    let corrected = chrono::Utc::now() + Duration::milliseconds(OFFSET_MS.load(Ordering::Relaxed));
+    corrected.with_timezone(&kst())
 }
 
 fn at_kst(dt: NaiveDateTime) -> DateTime<FixedOffset> {

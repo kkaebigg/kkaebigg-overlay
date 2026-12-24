@@ -72,7 +72,7 @@ pub struct Latest {
 }
 
 /// 정식 빌드는 https://kkaebigg.com 만 허용한다.
-fn url_allowed(url: &str) -> bool {
+pub fn url_allowed(url: &str) -> bool {
     #[cfg(feature = "updtest")]
     if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") {
         return true;

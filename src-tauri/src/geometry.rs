@@ -229,6 +229,11 @@ pub fn tile_follow(game: Rect, tile_w: i32, tile_h: i32, rel_x: i32, rel_y: i32)
     Rect::new(game.x + rx, game.y + ry, tile_w, tile_h)
 }
 
+/// 펼친 창을 게임 클라이언트 좌상단 기준 상대 오프셋만큼 둔다(크기 유지, 클램프 없음).
+pub fn expand_follow(game: Rect, rel_x: i32, rel_y: i32, w: i32, h: i32) -> Rect {
+    Rect::new(game.x + rel_x, game.y + rel_y, w, h)
+}
+
 /// 두 사각형이 실제로 겹치는지(가로·세로 모두 겹침 > 0).
 pub fn rects_overlap(a: &Rect, b: &Rect) -> bool {
     overlap_w(a, b) > 0 && overlap_h(a, b) > 0
@@ -587,6 +592,17 @@ mod tests {
         // 창이 줄어 상대 위치가 밖이면 안쪽으로 당긴다(절대 위치만 clamp, rel 은 보존).
         let small = Rect::new(100, 200, 200, 150);
         assert_eq!(tile_follow(small, 64, 64, 300, 300), Rect::new(236, 286, 64, 64));
+    }
+
+    #[test]
+    fn expand_follow_keeps_offset_without_clamp() {
+        let g = Rect::new(100, 200, 800, 600);
+        assert_eq!(expand_follow(g, 30, 40, 274, 812), Rect::new(130, 240, 274, 812));
+        // 게임이 음수 좌표(다른 모니터 등)로 가도 오프셋 그대로, 클램프하지 않는다.
+        let g2 = Rect::new(-500, -300, 800, 600);
+        assert_eq!(expand_follow(g2, 30, 40, 274, 812), Rect::new(-470, -260, 274, 812));
+        // 음수 오프셋(창이 게임 왼쪽/위)도 그대로.
+        assert_eq!(expand_follow(g, -50, -20, 274, 812), Rect::new(50, 180, 274, 812));
     }
 
     #[test]
